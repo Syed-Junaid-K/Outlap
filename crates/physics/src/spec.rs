@@ -102,7 +102,8 @@ pub struct Steering {
 #[serde(deny_unknown_fields)]
 pub struct Differential {
     /// Share of the drive torque that can move from the faster rear wheel to
-    /// the slower one, 0 to 1. Zero is an open differential.
+    /// the slower one, 0 to 1. Zero is an open differential. Makers quote the
+    /// difference between the wheels instead, so their "40% lock" is 0.2 here.
     pub lock: f64,
 }
 

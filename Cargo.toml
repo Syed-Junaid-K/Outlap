@@ -6,3 +6,8 @@ resolver = "3"
 version = "0.1.0"
 edition = "2024"
 publish = false
+
+# The physics tests simulate hours of driving. Rust never reorders arithmetic to
+# optimise it, so this changes the speed and not the results.
+[profile.dev]
+opt-level = 2

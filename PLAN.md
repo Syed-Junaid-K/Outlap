@@ -56,6 +56,8 @@ Reference car: 300 kg with driver, 80 kW, 90% drivetrain efficiency, wheelbase 1
 | Same inputs twice | identical state, bit for bit |
 | Car at rest, no inputs | stays at rest with no jitter |
 
+Where the physics stands: 75 m in 3.90 s (+2.5%) with the throttle held at the best slip, and 5.42 s a skidpad lap (+5.2%). Both are on the slow side because the hand model leaves out the inertia of the wheels and the drag of steered tyres. Flat out from the line, the wheels spin and 75 m takes about 4.13 s.
+
 Watch out for low speed: slip ratio and slip angle divide by speed, so they need careful handling near zero.
 
 ## Track and class rules
@@ -75,8 +77,8 @@ Checked in December 2026 against the Formula Bharat 2027 rules V1.4 (25 November
 
 - [ ] Repo, workspace, linting, CI that runs the tests on every push
 - [x] `CarSpec` and `step()` agreed
-- [ ] Tests for the targets above
-- [ ] Physics: four wheels, load-sensitive tyres with combined slip, weight transfer, drag, downforce, rear-wheel drive
+- [x] Tests for the targets above
+- [x] Physics: four wheels, load-sensitive tyres with combined slip, weight transfer, drag, downforce, rear-wheel drive
 - [ ] Box car on a flat plane with skidpad cones, chase camera, keyboard and gamepad
 - [ ] Small debug panel: speed, lateral g, load and slip at each wheel
 - [ ] Settings page: every `CarSpec` value adjustable, reset to the defaults, save named setups
