@@ -9,7 +9,7 @@ const UPDATES_PER_SECOND = 10;
 
 export class Panel {
   readonly #peakSlip: number;
-  readonly #speed = make("output");
+  readonly #speed = make("strong");
   readonly #values = {
     Gear: make("dd"),
     Cornering: make("dd"),

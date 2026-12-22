@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { Draft } from "../src/draft.ts";
 import { FIELDS, readPath, withPath } from "../src/fields.ts";
 import { Setups, type Store } from "../src/setups.ts";
-import type { CarSpec } from "../src/spec.ts";
+import type { CarSpec, SpecError } from "../src/spec.ts";
 import { checkSpec, initSync } from "../src/wasm/outlap_wasm.js";
 
 const file = (relative: string) =>
@@ -17,6 +18,11 @@ const ev = load("reference-ev");
 const cv = load("reference-cv");
 
 const isValid = (spec: unknown) => checkSpec(JSON.stringify(spec)) == null;
+const check = (spec: CarSpec): SpecError | undefined => {
+  const error = checkSpec(JSON.stringify(spec));
+  return error === undefined ? undefined : JSON.parse(error);
+};
+const draftOf = (spec: CarSpec) => new Draft(spec, { ev, cv }, check);
 
 function field(path: string) {
   const found = FIELDS.find((field) => field.path === path);
@@ -33,15 +39,12 @@ function paths(value: object, prefix = ""): string[] {
   );
 }
 
-function memoryStore(): Store & { text: string | null } {
+function memoryStore(): Store & { texts: Map<string, string> } {
+  const texts = new Map<string, string>();
   return {
-    text: null,
-    getItem() {
-      return this.text;
-    },
-    setItem(_key, value) {
-      this.text = value;
-    },
+    texts,
+    getItem: (key) => texts.get(key) ?? null,
+    setItem: (key, text) => texts.set(key, text),
   };
 }
 
@@ -89,9 +92,10 @@ test("torque curves are typed as lines of rpm and torque", () => {
   const points = curve.parse("0 220\n\n 6000,\t180 \n") as number[][];
   assert.equal(points.length, 2);
   assert.deepEqual(points[0], [0, 220]);
-  assert.ok(Math.abs((points[1]?.[0] ?? 0) - 628.3185) < 1e-3);
+  assert.deepEqual(points[1], [628.32, 180], "to a hundredth of a rad/s");
   assert.throws(() => curve.parse("0 220\n6000"), /Line 2/);
   assert.throws(() => curve.parse("0 lots"), /Line 1/);
+  assert.throws(() => curve.parse("0 220\n6000,"), /Line 2/);
 });
 
 test("gear ratios are a list, and blanks are refused where a value is needed", () => {
@@ -147,28 +151,29 @@ test("saving a name again replaces it, and removing takes only that one", () => 
   );
 });
 
-test("undo puts back exactly what was there", () => {
-  const setups = new Setups(memoryStore(), ev, isValid);
-  setups.save(withPath(ev, "name", "A"));
-  const before = setups.snapshot();
-  setups.remove("A");
-  setups.setCurrent(cv);
-  setups.restore(before);
-  assert.deepEqual(
-    setups.saved.map((spec) => spec.name),
-    ["A"],
-  );
-  assert.deepEqual(setups.snapshot(), before);
+test("two open tabs don't lose each other's setups", () => {
+  const store = memoryStore();
+  const [a, b] = [
+    new Setups(store, ev, isValid),
+    new Setups(store, ev, isValid),
+  ];
+  a.save(withPath(ev, "name", "Wet"));
+  b.setCurrent(withPath(ev, "chassis.mass", 290));
+  b.save(withPath(ev, "name", "Dry"));
+  a.remove("Nothing");
+  const names = new Setups(store, ev, isValid).saved.map((spec) => spec.name);
+  assert.deepEqual(names, ["Wet", "Dry"]);
 });
 
 test("a setup that cannot be read is skipped but never thrown away", () => {
   const store = memoryStore();
   const good = withPath(ev, "name", "Good");
   const fromTheFuture = { version: 2, name: "Newer" };
-  store.text = JSON.stringify({
-    current: { nonsense: true },
-    saved: [fromTheFuture, good],
-  });
+  store.setItem(
+    "outlap.setups",
+    JSON.stringify({ saved: [fromTheFuture, good] }),
+  );
+  store.setItem("outlap.current", JSON.stringify({ nonsense: true }));
 
   const setups = new Setups(store, ev, isValid);
   assert.deepEqual(setups.current, ev);
@@ -176,12 +181,13 @@ test("a setup that cannot be read is skipped but never thrown away", () => {
   assert.equal(setups.unreadable.length, 1);
 
   setups.save(withPath(ev, "name", "Another"));
-  assert.match(store.text ?? "", /Newer/);
+  assert.match(store.getItem("outlap.setups") ?? "", /Newer/);
 });
 
 test("broken or blocked storage does not stop the page from working", () => {
   const broken = memoryStore();
-  broken.text = "{not json";
+  broken.setItem("outlap.setups", "{not json");
+  broken.setItem("outlap.current", "{not json");
   assert.deepEqual(new Setups(broken, ev, isValid).current, ev);
 
   const blocked: Store = {
@@ -194,5 +200,93 @@ test("broken or blocked storage does not stop the page from working", () => {
   };
   const setups = new Setups(blocked, ev, isValid);
   assert.equal(setups.save(cv), false, "says that it was not saved");
-  assert.deepEqual(setups.saved, [cv], "but keeps it until the page closes");
+  setups.save(withPath(ev, "name", "Second"));
+  assert.equal(setups.saved.length, 2, "but keeps them until the page closes");
+});
+
+test("a bad value is held back without stopping the others", () => {
+  const draft = draftOf(ev);
+  draft.edit("chassis.mass", "10");
+  draft.edit("brakes.front_bias", "60");
+  assert.equal(readPath(draft.spec, "brakes.front_bias"), 0.6);
+  assert.equal(
+    readPath(draft.spec, "chassis.mass"),
+    300,
+    "the last good value",
+  );
+  assert.deepEqual(
+    [...draft.problems],
+    [["chassis.mass", "Must be from 50 to 2000 kg."]],
+  );
+  assert.equal(draft.text("chassis.mass"), "10", "still shown as typed");
+  assert.ok(isValid(draft.spec));
+
+  draft.edit("chassis.mass", "320");
+  assert.equal(draft.problems.size, 0);
+  assert.equal(readPath(draft.spec, "chassis.mass"), 320);
+});
+
+test("values that only work together can be typed one after the other", () => {
+  // The yaw inertia allowed depends on the mass.
+  const draft = draftOf(ev);
+  draft.edit("chassis.yaw_inertia", "700");
+  assert.match(
+    draft.problems.get("chassis.yaw_inertia") ?? "",
+    /^Must be from/,
+  );
+  draft.edit("chassis.mass", "1500");
+  assert.equal(draft.problems.size, 0);
+  assert.equal(readPath(draft.spec, "chassis.yaw_inertia"), 700);
+
+  // Going back to a light car would make 700 impossible, so it says so.
+  draft.edit("chassis.mass", "300");
+  assert.match(draft.problems.get("chassis.mass") ?? "", /yaw inertia/i);
+  assert.equal(readPath(draft.spec, "chassis.mass"), 1500);
+  draft.edit("chassis.yaw_inertia", "");
+  assert.equal(readPath(draft.spec, "chassis.mass"), 300);
+});
+
+test("typing a default back in really is the default again", () => {
+  for (const car of [ev, cv]) {
+    const draft = draftOf(car);
+    for (const { path } of FIELDS) {
+      const isShown =
+        path === "chassis.yaw_inertia" || readPath(car, path) !== undefined;
+      if (!isShown || path === "powertrain.type") continue;
+      const shown = draft.text(path);
+      draft.edit(path, `${shown}1`);
+      assert.ok(draft.isChanged(path), path);
+      draft.edit(path, shown);
+      assert.equal(draft.isChanged(path), false, path);
+    }
+    assert.equal(JSON.stringify(draft.spec), JSON.stringify(car));
+  }
+});
+
+test("adding a point to a torque curve leaves the other points alone", () => {
+  const draft = draftOf(ev);
+  draft.edit("powertrain.torque_curve", "0 220\n3000 221\n5500 220\n6500 180");
+  const points = readPath(draft.spec, "powertrain.torque_curve") as number[][];
+  assert.deepEqual(
+    [points[0], points[2], points[3]],
+    [
+      [0, 220],
+      [575.96, 220],
+      [680.68, 180],
+    ],
+  );
+});
+
+test("switching powertrain and back keeps the values typed for each", () => {
+  const draft = draftOf(ev);
+  draft.edit("powertrain.gear_ratio", "4.2");
+  draft.edit("chassis.mass", "10");
+  draft.edit("powertrain.type", "cv");
+  assert.deepEqual(draft.spec.powertrain, cv.powertrain);
+  assert.equal(draft.text("chassis.mass"), "10", "not forgotten by the switch");
+  draft.edit("powertrain.final_drive", "8");
+  draft.edit("powertrain.type", "ev");
+  assert.equal(readPath(draft.spec, "powertrain.gear_ratio"), 4.2);
+  draft.edit("powertrain.type", "cv");
+  assert.equal(readPath(draft.spec, "powertrain.final_drive"), 8);
 });

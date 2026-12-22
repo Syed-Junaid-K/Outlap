@@ -12,9 +12,15 @@ export interface Field {
   /** How much the arrow keys change a number, in the unit shown. */
   step?: number;
   format(value: unknown): string;
+  /** One end of the range the physics allows. For a list, that of each entry. */
+  formatLimit(limit: number): string;
   /** Throws an Error with a message for the player if the text makes no sense. */
   parse(text: string): unknown;
 }
+
+/** Units that are words get a space: 300 kg, but 45% and 30°. */
+export const withUnit = (text: string, { unit }: Field) =>
+  /^[a-z]/i.test(unit) ? `${text} ${unit}` : text + unit;
 
 const RPM = 60 / (2 * Math.PI);
 const DEGREES = 180 / Math.PI;
@@ -38,6 +44,8 @@ function number(
   hint: string,
   scale = 1,
 ): Field {
+  const format = (value: unknown) =>
+    tidy(Number(value) * scale, scale === DEGREES ? 2 : 4);
   return {
     path,
     label,
@@ -45,7 +53,8 @@ function number(
     unit,
     control: "number",
     step,
-    format: (value) => tidy(Number(value) * scale, scale === DEGREES ? 2 : 4),
+    format,
+    formatLimit: format,
     parse: (text) => toNumber(text) / scale,
   };
 }
@@ -61,6 +70,7 @@ function text(path: string, label: string, hint: string): Field {
     unit: "",
     control: "text",
     format: String,
+    formatLimit: String,
     parse: (text) => text,
   };
 }
@@ -92,22 +102,20 @@ const torqueCurve: Field = {
     (value as [number, number][])
       .map(([speed, torque]) => `${tidy(speed * RPM, 0)}  ${tidy(torque)}`)
       .join("\n"),
+  formatLimit: String,
   parse: (text) =>
     text.split("\n").flatMap((line, index) => {
       if (line.trim() === "") return [];
-      const [rpm, torque, ...rest] = line
-        .trim()
-        .split(/[\s,;]+/)
-        .map(Number);
-      if (
-        rpm === undefined ||
-        torque === undefined ||
-        rest.length > 0 ||
-        !Number.isFinite(rpm + torque)
-      ) {
+      const parts = line.trim().split(/[\s,;]+/);
+      const [rpm = Number.NaN, torque = Number.NaN] = parts.map((part) =>
+        part === "" ? Number.NaN : Number(part),
+      );
+      if (parts.length !== 2 || !Number.isFinite(rpm + torque)) {
         throw new Error(`Line ${index + 1} needs an rpm and a torque.`);
       }
-      return [[rpm / RPM, torque]];
+      // Hundredths of a rad/s, like the default cars, so that whole rpm come
+      // back as exactly the same value.
+      return [[Math.round((rpm / RPM) * 100) / 100, torque]];
     }),
 };
 
@@ -118,6 +126,7 @@ const gearRatios: Field = {
   unit: "",
   control: "text",
   format: (value) => (value as number[]).map((ratio) => tidy(ratio)).join(", "),
+  formatLimit: String,
   parse: (text) =>
     text
       .trim()

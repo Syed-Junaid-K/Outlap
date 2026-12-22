@@ -252,7 +252,8 @@ function makeCar(spec: CarSpec) {
   const { radius, width } = spec.tyres;
   const front = wheelbase * (1 - front_weight);
   const rear = front - wheelbase;
-  const inside = Math.min(track_front, track_rear) - width;
+  // Settings allow tyres wider than the car, which would turn the body inside out.
+  const inside = Math.max(Math.min(track_front, track_rear) - width, 0.3);
 
   const paint = new MeshLambertMaterial({ color: CHALK });
   const accent = new MeshLambertMaterial({ color: MARKING });

@@ -111,7 +111,7 @@ dd {
   color: var(--dust);
 }
 
-.speed output {
+.speed strong {
   font-size: 2.5rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;

@@ -1,36 +1,37 @@
 // The settings page: a setup sheet for every value in the car spec.
-import { FIELDS, type Field, GROUPS, readPath, withPath } from "./fields.ts";
+import { type Defaults, Draft } from "./draft.ts";
+import { type Field, GROUPS, readPath, withPath, withUnit } from "./fields.ts";
 import { make } from "./make.ts";
 import type { Setups } from "./setups.ts";
 import type { CarSpec, SpecError } from "./spec.ts";
 
-type Type = CarSpec["powertrain"]["type"];
-
 interface Options {
   setups: Setups;
   /** The recommended car for each kind of powertrain. */
-  defaults: Record<Type, CarSpec>;
+  defaults: Defaults;
   /** Asks the physics what is wrong with a spec, if anything. */
   check(spec: CarSpec): SpecError | undefined;
 }
 
-/** Units that are words get a space: 300 kg, but 45% and 30°. */
-const unitAfter = ({ unit }: Field) =>
-  /^[a-z]/i.test(unit) ? ` ${unit}` : unit;
+export interface Settings {
+  /** Whether everything typed is in effect. If not, shows what isn't. */
+  isReady(): boolean;
+  /** Forgets anything typed that never took effect. */
+  discard(): void;
+}
 
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 
+const NOT_STORED =
+  "This browser is blocking storage, so it will be lost when you close the page.";
+
 export function mountSettings(
   root: HTMLElement,
   { setups, defaults, check }: Options,
-): void {
-  /** What the page shows. It may be invalid, unlike `setups.current`. */
-  let draft = setups.current;
-  /** Fields whose text could not be read as a value, with the reason. */
-  const unread = new Map<string, string>();
-  /** Swapped in when the powertrain type changes, so edits aren't lost. */
-  let powertrains = powertrainsFor(draft);
+): Settings {
+  const edit = (spec: CarSpec) => new Draft(spec, defaults, check);
+  let draft = edit(setups.current);
   let rows = new Map<string, ReturnType<typeof makeRow>>();
 
   const picker = make("select", { id: "setup" });
@@ -40,8 +41,7 @@ export function mountSettings(
     type: "button",
     textContent: "Reset to defaults",
   });
-  const message = make("span");
-  message.setAttribute("role", "status");
+  const message = make("span", { role: "status" });
   const undo = make("button", { type: "button", textContent: "Undo" });
   undo.hidden = true;
   const sheet = make("div", { className: "sheet" });
@@ -63,14 +63,6 @@ export function mountSettings(
   );
   root.append(form);
 
-  function powertrainsFor(spec: CarSpec): Record<Type, CarSpec["powertrain"]> {
-    return {
-      ev: defaults.ev.powertrain,
-      cv: defaults.cv.powertrain,
-      [spec.powertrain.type]: spec.powertrain,
-    };
-  }
-
   const isDefault = (name: string) =>
     Object.values(defaults).some((spec) => spec.name === name);
   const find = (name: string) =>
@@ -81,38 +73,27 @@ export function mountSettings(
   function say(text: string, onUndo?: () => void) {
     message.textContent = text;
     undo.hidden = !onUndo;
-    undo.onclick = onUndo ?? null;
+    undo.onclick = () => {
+      onUndo?.();
+      say("Undone.");
+      picker.focus();
+    };
   }
 
-  /** Does something that replaces the player's work, and offers to undo it. */
-  function act(done: string, change: () => boolean) {
-    const before = { ...setups.snapshot(), draft };
-    const stored = change();
-    show(setups.current);
-    say(
-      stored
-        ? done
-        : `${done} This browser is blocking storage, so it will be lost when you close the page.`,
-      () => {
-        setups.restore(before);
-        show(before.draft);
-        say("Undone.");
-        undo.hidden = true;
-        picker.focus();
-      },
-    );
+  /** Reports a change that is done, and offers to undo it. */
+  function report(done: string, stored: boolean, onUndo: () => void) {
+    say(stored ? done : `${done} ${NOT_STORED}`, onUndo);
   }
 
-  /** Puts a whole spec on the page. */
-  function show(spec: CarSpec) {
-    draft = spec;
-    unread.clear();
-    powertrains = powertrainsFor(spec);
+  /** Puts another car on the page. */
+  function show(next: Draft): boolean {
+    draft = next;
+    const stored = setups.setCurrent(draft.spec);
     draw();
+    return stored;
   }
 
   function draw() {
-    const recommended = defaults[draft.powertrain.type];
     // Every control is made again, so put the keyboard back where it was.
     const focused = document.activeElement?.id;
     rows = new Map();
@@ -122,15 +103,15 @@ export function mountSettings(
           // A motor has no gearbox and an engine has no battery limit.
           ({ path }) =>
             !path.startsWith("powertrain.") ||
-            readPath(recommended, path) !== undefined,
+            readPath(draft.recommended, path) !== undefined,
         );
         return make(
           "section",
           {},
           make("h3", { textContent: title }),
           ...shown.map((field) => {
-            const row = makeRow(field, readPath(draft, field.path), (text) =>
-              edit(field, text),
+            const row = makeRow(field, draft.text(field.path), (text) =>
+              change(field, text),
             );
             rows.set(field.path, row);
             return row.element;
@@ -142,167 +123,191 @@ export function mountSettings(
     update();
   }
 
-  function edit(field: Field, text: string) {
+  function change(field: Field, text: string) {
     say("");
-    if (field.path === "powertrain.type") {
-      powertrains[draft.powertrain.type] = draft.powertrain;
-      draft = withPath(draft, "powertrain", powertrains[text as Type]);
-      for (const path of unread.keys()) {
-        if (path.startsWith("powertrain.")) unread.delete(path);
-      }
-      draw();
-      return;
+    draft.edit(field.path, text);
+    if (!same(draft.spec, setups.current) && !setups.setCurrent(draft.spec)) {
+      say(`Changed. ${NOT_STORED}`);
     }
-    try {
-      draft = withPath(draft, field.path, field.parse(text));
-      unread.delete(field.path);
-    } catch (error) {
-      unread.set(field.path, (error as Error).message);
-    }
-    update();
+    // Another kind of powertrain has other fields.
+    if (field.path === "powertrain.type") draw();
+    else update();
   }
 
-  /** What is wrong, by field. The physics reports one problem at a time. */
-  function problems(): Map<string, string> {
-    const found = new Map(unread);
-    const error = unread.size === 0 ? check(draft) : undefined;
-    if (error) found.set(error.field, explain(error));
-    return found;
-  }
-
-  /** Brings the marks, messages and setup list in line with the draft. */
+  /** Brings the marks, notes and setup list in line with the draft. */
   function update() {
-    const recommended = defaults[draft.powertrain.type];
-    const wrong = problems();
     for (const [path, row] of rows) {
-      const value = readPath(draft, path);
-      const usual = readPath(recommended, path);
-      const changed =
-        path !== "name" && (unread.has(path) || !same(value, usual));
-      row.mark(changed ? usual : undefined, changed, wrong.get(path));
-    }
-    if (wrong.size === 0 && !same(draft, setups.current)) {
-      if (!setups.setCurrent(draft)) {
-        say("This browser is blocking storage, so changes will be lost.");
-      }
+      row.mark(
+        path !== "name" && draft.isChanged(path),
+        readPath(draft.recommended, path),
+        draft.problems.get(path),
+      );
     }
 
-    const saved = find(draft.name);
-    const edited = unread.size > 0 || !saved || !same(draft, saved);
-    const names = (specs: CarSpec[]) =>
-      specs.map(({ name }) => {
-        const label =
-          edited && name === saved?.name ? `${name} (edited)` : name;
-        return make("option", { value: name, textContent: label });
-      });
-    const groups = [
+    const { name } = draft.spec;
+    const saved = find(name);
+    const options = (specs: CarSpec[]) =>
+      specs.map(({ name }) =>
+        make("option", { value: name, textContent: name }),
+      );
+    picker.replaceChildren(
       make(
         "optgroup",
         { label: "Defaults" },
-        ...names(Object.values(defaults)),
+        ...options(Object.values(defaults)),
       ),
-    ];
+    );
     if (setups.saved.length > 0) {
-      groups.push(make("optgroup", { label: "Saved" }, ...names(setups.saved)));
-    }
-    picker.replaceChildren(...groups);
-    if (!saved) {
-      picker.prepend(
-        make("option", { value: "", textContent: "Not saved yet" }),
+      picker.append(
+        make("optgroup", { label: "Saved" }, ...options(setups.saved)),
       );
     }
-    picker.value = saved?.name ?? "";
-    remove.disabled = !saved || isDefault(draft.name);
+    // An edited setup gets an entry of its own, so that the one it came from can
+    // still be picked, to go back to it.
+    const isEdited = draft.problems.size > 0 || !same(draft.spec, saved);
+    if (isEdited) {
+      const textContent = saved ? `${name} (edited)` : "Not saved yet";
+      picker.prepend(make("option", { value: "", textContent }));
+    }
+    picker.value = isEdited ? "" : name;
+    remove.disabled = !saved || isDefault(name);
   }
 
-  function explain({ field, message, range }: SpecError): string {
-    const shown = FIELDS.find(({ path }) => path === field);
-    if (!shown || !range) {
-      return `${message.charAt(0).toUpperCase()}${message.slice(1)}.`;
-    }
-    // Lists hold numbers in their own format, so show each limit on its own.
-    const [min, max] = range.map((limit) =>
-      shown.path === "powertrain.gear_ratios"
-        ? String(limit)
-        : shown.format(limit),
-    );
-    return `Must be from ${min} to ${max}${unitAfter(shown)}.`;
+  /** Points out the first value that isn't in effect, if there is one. */
+  function isReady(): boolean {
+    const [first] = draft.problems.keys();
+    if (first === undefined) return true;
+    say("One value can't be used yet. Fix it, or reset to the defaults.");
+    rows.get(first)?.control.focus();
+    return false;
   }
 
   picker.addEventListener("change", () => {
     const chosen = find(picker.value);
-    if (chosen) {
-      act(`Loaded ${chosen.name}.`, () => setups.setCurrent(chosen));
-    }
+    if (!chosen) return;
+    const before = draft;
+    report(`Loaded ${chosen.name}.`, show(edit(chosen)), () => show(before));
   });
 
   reset.addEventListener("click", () => {
-    const recommended = defaults[draft.powertrain.type];
+    const before = draft;
     const kept =
       setups.saved.length > 0 ? " Your saved setups are still here." : "";
-    act(`Reset to ${recommended.name}.${kept}`, () =>
-      setups.setCurrent(recommended),
-    );
+    const stored = show(edit(draft.recommended));
+    report(`Reset to ${draft.spec.name}.${kept}`, stored, () => show(before));
   });
 
   remove.addEventListener("click", () => {
-    const { name } = draft;
-    act(`Deleted ${name}. Its settings are still on the page.`, () =>
-      setups.remove(name),
+    const removed = find(draft.spec.name);
+    if (!removed) return;
+    const stored = setups.remove(removed.name);
+    update();
+    report(
+      `Deleted ${removed.name}. Its settings are still on the page.`,
+      stored,
+      () => {
+        setups.save(removed);
+        update();
+      },
     );
     picker.focus();
   });
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    const [first] = problems().keys();
-    if (first !== undefined) {
-      say("Not saved. Fix the marked value first.");
-      rows.get(first)?.control.focus();
-      return;
-    }
-    const name = draft.name.trim();
+    if (!isReady()) return;
+    const name = draft.spec.name.trim();
     if (isDefault(name)) {
       say(`Not saved. ${name} is a default car, so give yours its own name.`);
-      const row = rows.get("name");
-      row?.control.focus();
-      if (row?.control instanceof HTMLInputElement) row.control.select();
+      const control = rows.get("name")?.control;
+      control?.focus();
+      if (control instanceof HTMLInputElement) control.select();
       return;
     }
-    const spec = withPath(draft, "name", name);
-    const replaced = setups.saved.some((other) => other.name === name);
-    act(replaced ? `Saved ${name} again.` : `Saved ${name}.`, () =>
-      setups.save(spec),
-    );
+    const replaced = setups.saved.find((other) => other.name === name);
+    const spec = withPath(draft.spec, "name", name);
+    const stored = setups.save(spec);
+    show(edit(spec));
+    report(replaced ? `Saved ${name} again.` : `Saved ${name}.`, stored, () => {
+      if (replaced) setups.save(replaced);
+      else setups.remove(name);
+      update();
+    });
+  });
+
+  // In a form, Enter in any box presses the Save button. That suits the name,
+  // but someone typing a mass doesn't mean to overwrite their setup.
+  sheet.addEventListener("keydown", (event) => {
+    const { target } = event;
+    if (
+      event.key === "Enter" &&
+      target instanceof HTMLInputElement &&
+      target.id !== "name"
+    ) {
+      event.preventDefault();
+    }
+  });
+
+  // Fires when another tab saves or deletes a setup.
+  addEventListener("storage", () => {
+    setups.refresh();
+    update();
   });
 
   draw();
-  if (setups.unreadable.length > 0) {
+  const count = setups.unreadable.length;
+  if (count > 0) {
     say(
-      `${setups.unreadable.length} saved setup could not be read by this version. It has been kept.`,
+      `This version can't read ${count === 1 ? "one saved setup" : `${count} saved setups`}. Nothing was deleted.`,
     );
   }
+
+  return {
+    isReady,
+    discard() {
+      if (draft.problems.size > 0) {
+        draft = edit(draft.spec);
+        draw();
+      }
+      say("");
+    },
+  };
 }
 
 /** One line of the sheet. */
-function makeRow(field: Field, value: unknown, onEdit: (text: string) => void) {
+function makeRow(field: Field, text: string, onEdit: (text: string) => void) {
   const id = field.path.replace(".", "-");
   const control = makeControl(field);
   control.id = id;
-  control.value = value === undefined ? "" : field.format(value);
-  control.setAttribute("aria-describedby", `${id}-hint ${id}-note`);
-  control.addEventListener("input", () => onEdit(control.value));
+  control.value = text;
+  control.setAttribute("aria-describedby", `${id}-unit ${id}-hint ${id}-note`);
+  control.addEventListener("input", () => {
+    // A number box reports a half-typed number as empty, which for an optional
+    // value would mean something else.
+    const isHalfTyped =
+      control instanceof HTMLInputElement && control.validity.badInput;
+    onEdit(isHalfTyped ? "?" : control.value);
+  });
 
-  const note = make("p", { id: `${id}-note`, className: "note" });
+  const note = make("p", {
+    id: `${id}-note`,
+    className: "note",
+    ariaLive: "polite",
+  });
+  const isList = field.control === "lines" || field.path.endsWith("ratios");
   const element = make(
     "div",
-    { className: Array.isArray(value) ? "row tall" : "row" },
+    { className: isList ? "row tall" : "row" },
     make("label", { htmlFor: id, textContent: field.label }),
     make(
       "span",
       { className: "value" },
       control,
-      make("span", { className: "unit", textContent: field.unit }),
+      make("span", {
+        id: `${id}-unit`,
+        className: "unit",
+        textContent: field.unit,
+      }),
     ),
     make("p", {
       id: `${id}-hint`,
@@ -312,11 +317,13 @@ function makeRow(field: Field, value: unknown, onEdit: (text: string) => void) {
     note,
   );
 
-  /** `usual` is the default, for a value that has been changed from it. */
-  function mark(usual: unknown, changed: boolean, problem?: string) {
-    element.classList.toggle("changed", changed);
+  /** `usual` is the default, shown beside a value that has been changed. */
+  function mark(isChanged: boolean, usual: unknown, problem?: string) {
+    element.classList.toggle("changed", isChanged);
     control.setAttribute("aria-invalid", String(problem !== undefined));
-    note.textContent = problem ?? (changed ? describeDefault(usual) : "");
+    const text = problem ?? (isChanged ? describeDefault(usual) : "");
+    // Setting it again would make a screen reader say it again.
+    if (note.textContent !== text) note.textContent = text;
   }
 
   function describeDefault(usual: unknown): string {
@@ -326,7 +333,7 @@ function makeRow(field: Field, value: unknown, onEdit: (text: string) => void) {
       typeof field.control === "object"
         ? field.control.options.find(([value]) => value === usual)?.[1]
         : field.format(usual);
-    return `Default: ${shown}${unitAfter(field)}`;
+    return `Default: ${withUnit(shown ?? "", field)}`;
   }
 
   return { element, control, mark };

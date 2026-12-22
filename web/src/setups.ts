@@ -3,16 +3,13 @@ import type { CarSpec } from "./spec.ts";
 /** The part of `localStorage` that is used here. */
 export type Store = Pick<Storage, "getItem" | "setItem">;
 
-const KEY = "outlap.setups";
-
-export interface Snapshot {
-  current: CarSpec;
-  saved: CarSpec[];
-}
+// Kept apart, so that changing the car in one tab can't undo a save in another.
+const CURRENT = "outlap.current";
+const SAVED = "outlap.setups";
 
 /** The car being set up and the setups saved by name, kept in the browser. */
 export class Setups {
-  /** The last valid settings, saved under a name or not. */
+  /** The car in use, saved under a name or not. */
   current: CarSpec;
   saved: CarSpec[] = [];
   /**
@@ -21,6 +18,9 @@ export class Setups {
    */
   unreadable: unknown[] = [];
   readonly #store: Store;
+  readonly #isValid: (spec: unknown) => boolean;
+  /** Set once the browser refuses to store setups. This list is then all there is. */
+  #onlyHere = false;
 
   constructor(
     store: Store,
@@ -28,53 +28,60 @@ export class Setups {
     isValid: (spec: unknown) => boolean,
   ) {
     this.#store = store;
-    this.current = defaultCar;
-    try {
-      const stored = JSON.parse(store.getItem(KEY) ?? "{}");
-      if (stored.current && isValid(stored.current))
-        this.current = stored.current;
-      for (const spec of stored.saved ?? []) {
-        (isValid(spec) ? this.saved : this.unreadable).push(spec);
-      }
-    } catch {
-      // Storage is blocked or holds something else. Start from the default car.
-    }
+    this.#isValid = isValid;
+    const current = this.#read(CURRENT);
+    this.current = isValid(current) ? (current as CarSpec) : defaultCar;
+    this.refresh();
+  }
+
+  /** Picks up setups saved in another tab. */
+  refresh() {
+    if (this.#onlyHere) return;
+    const stored = this.#read(SAVED) as { saved?: unknown[] } | null;
+    const specs = Array.isArray(stored?.saved) ? stored.saved : [];
+    this.saved = specs.filter(this.#isValid) as CarSpec[];
+    this.unreadable = specs.filter((spec) => !this.#isValid(spec));
   }
 
   /** Each change returns false if the browser refused to store it. */
   setCurrent(spec: CarSpec): boolean {
     this.current = spec;
-    return this.#write();
+    return this.#write(CURRENT, spec);
   }
 
+  /** Saves a setup under its name, in place of any other with that name. */
   save(spec: CarSpec): boolean {
+    this.refresh();
     const index = this.saved.findIndex((other) => other.name === spec.name);
     this.saved =
       index < 0 ? [...this.saved, spec] : this.saved.with(index, spec);
-    return this.setCurrent(spec);
+    return this.#writeSaved();
   }
 
   remove(name: string): boolean {
+    this.refresh();
     this.saved = this.saved.filter((spec) => spec.name !== name);
-    return this.#write();
+    return this.#writeSaved();
   }
 
-  snapshot(): Snapshot {
-    return { current: this.current, saved: this.saved };
+  #writeSaved(): boolean {
+    const saved = [...this.saved, ...this.unreadable];
+    this.#onlyHere = !this.#write(SAVED, { saved });
+    return !this.#onlyHere;
   }
 
-  restore({ current, saved }: Snapshot): boolean {
-    this.saved = saved;
-    return this.setCurrent(current);
-  }
-
-  #write(): boolean {
-    const { current, saved, unreadable } = this;
+  /** Null if there is nothing there, or nothing that makes sense. */
+  #read(key: string): unknown {
     try {
-      this.#store.setItem(
-        KEY,
-        JSON.stringify({ current, saved: [...saved, ...unreadable] }),
-      );
+      return JSON.parse(this.#store.getItem(key) ?? "null");
+    } catch {
+      return null;
+    }
+  }
+
+  #write(key: string, value: unknown): boolean {
+    try {
+      this.#store.setItem(key, JSON.stringify(value));
       return true;
     } catch {
       return false;

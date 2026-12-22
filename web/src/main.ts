@@ -35,24 +35,29 @@ try {
     (spec) => check(spec) === undefined,
   );
 
-  const settings = find<HTMLDialogElement>("settings");
-  mountSettings(settings, { setups, defaults, check });
+  const dialog = find<HTMLDialogElement>("settings");
+  const settings = mountSettings(dialog, { setups, defaults, check });
 
   let driven = setups.current;
   const game = new Game(
     driven,
     scene,
     new Panel(find("telemetry"), peakSlip()),
-    () => settings.open,
+    () => dialog.open,
   );
 
   find("open-settings").addEventListener("click", () => {
     game.letGo();
-    settings.showModal();
+    dialog.showModal();
   });
-  settings.addEventListener("close", () => {
+  find("leave-settings").addEventListener("submit", (event) => {
+    if (!settings.isReady()) event.preventDefault();
+  });
+  dialog.addEventListener("close", () => {
+    settings.discard();
     // Carry on from the same place unless the car itself has changed.
-    if (setups.current !== driven) {
+    const nameless = (spec: CarSpec) => JSON.stringify({ ...spec, name: "" });
+    if (nameless(setups.current) !== nameless(driven)) {
       driven = setups.current;
       game.setCar(driven);
     }
