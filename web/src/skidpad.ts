@@ -2,7 +2,7 @@
 // y = 0 pointing along x, and drives in between the two circles.
 
 export const LANE_WIDTH = 3;
-const INNER_RADIUS = 15.25 / 2;
+export const INNER_RADIUS = 15.25 / 2;
 const OUTER_RADIUS = 21.25 / 2;
 /** Middle of the lane. */
 export const LINE_RADIUS = (INNER_RADIUS + OUTER_RADIUS) / 2;

@@ -1,15 +1,25 @@
 import cv from "../../cars/reference-cv.json" with { type: "json" };
 import ev from "../../cars/reference-ev.json" with { type: "json" };
+import { Game } from "./game.ts";
+import { Panel } from "./panel.ts";
+import { SkidpadScene } from "./scene.ts";
 import { mountSettings } from "./settings.ts";
 import { Setups } from "./setups.ts";
 import type { CarSpec, SpecError } from "./spec.ts";
-import init, { checkSpec } from "./wasm/outlap_wasm.js";
+import init, { checkSpec, peakSlip } from "./wasm/outlap_wasm.js";
 
-const root = document.querySelector("main");
-if (!root) throw new Error("index.html has no <main>");
+function find<T extends HTMLElement>(id: string): T {
+  const element = document.getElementById(id);
+  if (!element) throw new Error(`index.html has no #${id}`);
+  return element as T;
+}
+
+const loading = find("loading");
 
 try {
+  const scene = new SkidpadScene(find<HTMLCanvasElement>("view"));
   await init();
+
   const defaults = { ev: ev as CarSpec, cv: cv as CarSpec };
   const check = (spec: unknown): SpecError | undefined => {
     const error = checkSpec(JSON.stringify(spec));
@@ -24,13 +34,39 @@ try {
     defaults.ev,
     (spec) => check(spec) === undefined,
   );
-  document.querySelector("#loading")?.remove();
-  mountSettings(root, { setups, defaults, check });
-} catch (error) {
-  const loading = document.querySelector("#loading");
-  if (loading) {
-    loading.textContent =
-      "The physics could not load. Reload the page, or try a newer browser.";
+
+  const settings = find<HTMLDialogElement>("settings");
+  mountSettings(settings, { setups, defaults, check });
+
+  let driven = setups.current;
+  const game = new Game(
+    driven,
+    scene,
+    new Panel(find("telemetry"), peakSlip()),
+    () => settings.open,
+  );
+
+  find("open-settings").addEventListener("click", () => {
+    game.letGo();
+    settings.showModal();
+  });
+  settings.addEventListener("close", () => {
+    // Carry on from the same place unless the car itself has changed.
+    if (setups.current !== driven) {
+      driven = setups.current;
+      game.setCar(driven);
+    }
+  });
+  find("reset-car").addEventListener("click", () => game.reset());
+
+  // On a small window the panel would cover the car.
+  if (innerWidth < 700) {
+    for (const part of document.querySelectorAll("details")) part.open = false;
   }
+  loading.remove();
+  find("driving").hidden = false;
+} catch (error) {
+  loading.textContent =
+    "Outlap could not start. It needs WebGL and WebAssembly, so try a newer browser, or turn on hardware acceleration in this one.";
   throw error;
 }

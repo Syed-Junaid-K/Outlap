@@ -20,6 +20,7 @@ Cone-racing games and Formula Student mods for existing simulators already exist
 | Every `CarSpec` value is adjustable in a settings page from Phase 1 | Handling is tuned by driving, so changing a value has to be quick. The reference car is the default, reset goes back to it, and named setups are saved in the browser. |
 | Front roll stiffness and differential lock are part of `CarSpec` | They largely decide whether the car pushes wide or spins. In a trial model each moved the skidpad lap by 0.3 to 0.5 s. |
 | `gear` is the gear wanted, not "up" or "down" | Input is read less often than the physics steps, so a repeated "up" could shift twice. |
+| Steering keys ask for a slip angle, not a wheel angle | Full lock on a key press just ploughs on. A held key turns the front wheels to where they grip best, and with no key they follow the way the car is moving, which catches slides. Keys also ease off the pedals when a tyre slides. All of this happens before `step()`, so a replay only needs the controls. |
 | No reverse gear, a reset key instead | The rules ban reversing, and a reset gets a spun car going faster. |
 
 ## The contract
@@ -79,8 +80,8 @@ Checked in December 2026 against the Formula Bharat 2027 rules V1.4 (25 November
 - [x] `CarSpec` and `step()` agreed
 - [x] Tests for the targets above
 - [x] Physics: four wheels, load-sensitive tyres with combined slip, weight transfer, drag, downforce, rear-wheel drive
-- [ ] Box car on a flat plane with skidpad cones, chase camera, keyboard and gamepad
-- [ ] Small debug panel: speed, lateral g, load and slip at each wheel
+- [x] Box car on a flat plane with skidpad cones, chase camera, keyboard and gamepad
+- [x] Small debug panel: speed, lateral g, load and slip at each wheel
 - [x] Settings page: every `CarSpec` value adjustable, reset to the defaults, save named setups
 
 Done when the tests pass, it holds 60 fps on a weak laptop, and the car is predictable: it slides when pushed too hard and the slide can be caught.

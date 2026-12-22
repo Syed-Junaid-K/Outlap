@@ -5,6 +5,7 @@
 export interface CarSpec {
   name: string;
   chassis: {
+    mass: number;
     wheelbase: number;
     track_front: number;
     track_rear: number;
@@ -13,7 +14,7 @@ export interface CarSpec {
   };
   tyres: { radius: number; width: number };
   steering: { max_angle: number };
-  powertrain: { type: "ev" | "cv" };
+  powertrain: { type: "ev" | "cv"; gear_ratios?: number[] };
 }
 
 /** Why the physics refused a spec. */

@@ -1,5 +1,6 @@
 // The settings page: a setup sheet for every value in the car spec.
 import { FIELDS, type Field, GROUPS, readPath, withPath } from "./fields.ts";
+import { make } from "./make.ts";
 import type { Setups } from "./setups.ts";
 import type { CarSpec, SpecError } from "./spec.ts";
 
@@ -11,17 +12,6 @@ interface Options {
   defaults: Record<Type, CarSpec>;
   /** Asks the physics what is wrong with a spec, if anything. */
   check(spec: CarSpec): SpecError | undefined;
-}
-
-/** Makes an element, sets its properties and fills it. */
-function make<Tag extends keyof HTMLElementTagNameMap>(
-  tag: Tag,
-  properties: Partial<HTMLElementTagNameMap[Tag]> = {},
-  ...children: (Node | string)[]
-): HTMLElementTagNameMap[Tag] {
-  const element = Object.assign(document.createElement(tag), properties);
-  element.append(...children);
-  return element;
 }
 
 /** Units that are words get a space: 300 kg, but 45% and 30°. */
@@ -137,7 +127,7 @@ export function mountSettings(
         return make(
           "section",
           {},
-          make("h2", { textContent: title }),
+          make("h3", { textContent: title }),
           ...shown.map((field) => {
             const row = makeRow(field, readPath(draft, field.path), (text) =>
               edit(field, text),
