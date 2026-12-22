@@ -17,3 +17,4 @@ mod tyre;
 
 pub use car::{Car, DT, Inputs, State, Wheel};
 pub use spec::*;
+pub use tyre::PEAK_SLIP;

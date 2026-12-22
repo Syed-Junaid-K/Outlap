@@ -1,6 +1,6 @@
 //! Thin layer that lets the browser drive `outlap-physics`.
 
-use outlap_physics::{Car, DT, Inputs, SpecError, State};
+use outlap_physics::{Car, DT, Inputs, PEAK_SLIP, SpecError, State};
 use wasm_bindgen::prelude::*;
 
 /// Checks a car spec. Returns nothing when it is fine, or a JSON object with
@@ -8,6 +8,12 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen(js_name = checkSpec)]
 pub fn check_spec(json: &str) -> Option<String> {
     Car::from_json(json).err().map(to_json)
+}
+
+/// Slip at which a tyre grips best, for the controls and the debug panel.
+#[wasm_bindgen(js_name = peakSlip)]
+pub fn peak_slip() -> f64 {
+    PEAK_SLIP
 }
 
 /// One car being driven.

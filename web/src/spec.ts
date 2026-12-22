@@ -4,6 +4,15 @@
  */
 export interface CarSpec {
   name: string;
+  chassis: {
+    wheelbase: number;
+    track_front: number;
+    track_rear: number;
+    cg_height: number;
+    front_weight: number;
+  };
+  tyres: { radius: number; width: number };
+  steering: { max_angle: number };
   powertrain: { type: "ev" | "cv" };
 }
 
