@@ -17,24 +17,29 @@ Cone-racing games and Formula Student mods for existing simulators already exist
 | Battery size limits power as well as adding weight | Otherwise the smallest battery always wins. |
 | No fuel tank choice until Endurance exists | A few kilograms of fuel makes almost no difference in short events. |
 | Made-up names for parts | Real exhaust and tyre brands are trademarks. |
+| Every `CarSpec` value is adjustable in a settings page from Phase 1 | Handling is tuned by driving, so changing a value has to be quick. The reference car is the default, reset goes back to it, and named setups are saved in the browser. |
+| Front roll stiffness and differential lock are part of `CarSpec` | They largely decide whether the car pushes wide or spins. In a trial model each moved the skidpad lap by 0.3 to 0.5 s. |
+| `gear` is the gear wanted, not "up" or "down" | Input is read less often than the physics steps, so a repeated "up" could shift twice. |
+| No reverse gear, a reset key instead | The rules ban reversing, and a reset gets a spun car going faster. |
 
 ## The contract
 
-Agree both of these before writing other code.
+Agreed in December 2026. Change either only after asking.
 
 **`CarSpec`**: versioned JSON (`"version": 1`), SI units.
 
 - identity: name, class (`formula` or `kart`)
-- chassis: total mass including driver, wheelbase, front and rear track width, centre of gravity height, front weight fraction, yaw inertia (estimated if not given)
-- tyres: compound, radius, width, peak friction, load sensitivity
+- chassis: total mass including driver, wheelbase, front and rear track width, centre of gravity height, front weight fraction, yaw inertia (estimated if not given), front share of roll stiffness
+- tyres: compound, radius, width, peak friction at 750 N, load sensitivity (share of grip lost for each extra 750 N). Compound and width are labels for now: the physics doesn't read them.
 - aero: drag area, downforce area, front downforce fraction
 - brakes: maximum force, front bias
 - steering: maximum angle
+- differential: lock (share of drive torque that can move to the slower rear wheel, 0 is open)
 - powertrain, one of:
   - `cv`: engine torque curve, gear ratios, final drive, efficiency
   - `ev`: motor torque curve, battery power limit, gear ratio, efficiency
 
-**`step(state, inputs, dt) -> state`**: inputs are throttle, brake, steer and gear requests. Fixed timestep of 1/240 s, with rendering interpolated between steps.
+**`car.step(state, inputs, dt) -> state`**: `Car::new(spec)` checks the spec first. Inputs are throttle and brake (0 to 1), steer (-1 to 1, positive is left) and the gear wanted. Fixed timestep of 1/240 s, with rendering interpolated between steps.
 
 ## Physics targets
 
@@ -69,11 +74,12 @@ Checked in December 2026 against the Formula Bharat 2027 rules V1.4 (25 November
 ### Phase 1: a box car that is good to drive (current)
 
 - [ ] Repo, workspace, linting, CI that runs the tests on every push
-- [ ] `CarSpec` and `step()` agreed
+- [x] `CarSpec` and `step()` agreed
 - [ ] Tests for the targets above
 - [ ] Physics: four wheels, load-sensitive tyres with combined slip, weight transfer, drag, downforce, rear-wheel drive
 - [ ] Box car on a flat plane with skidpad cones, chase camera, keyboard and gamepad
 - [ ] Small debug panel: speed, lateral g, load and slip at each wheel
+- [ ] Settings page: every `CarSpec` value adjustable, reset to the defaults, save named setups
 
 Done when the tests pass, it holds 60 fps on a weak laptop, and the car is predictable: it slides when pushed too hard and the slide can be caught.
 
