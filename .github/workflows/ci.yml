@@ -9,7 +9,6 @@ permissions:
 
 jobs:
   rust:
-    # Two processor types, because the physics promises the same bits on both.
     strategy:
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm]
@@ -22,7 +21,12 @@ jobs:
       - run: cargo test --workspace
 
   web:
-    runs-on: ubuntu-latest
+    # npm test compares native Rust with WASM bit for bit. WASM gives the same
+    # bits everywhere, so passing on both processors proves they match too.
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: web

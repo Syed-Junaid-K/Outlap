@@ -102,6 +102,34 @@ impl Default for State {
     }
 }
 
+impl State {
+    /// Every number in the state, in the order the fields are declared, with
+    /// load, slip ratio and slip angle for each wheel at the end.
+    pub fn to_numbers(&self) -> Vec<f64> {
+        let mut numbers = vec![
+            self.position[0],
+            self.position[1],
+            self.heading,
+            self.velocity[0],
+            self.velocity[1],
+            self.yaw_rate,
+        ];
+        numbers.extend(self.wheel_speeds);
+        numbers.extend([
+            self.pitch_moment,
+            self.roll_moment,
+            f64::from(self.gear),
+            self.shift_timer,
+            self.acceleration[0],
+            self.acceleration[1],
+        ]);
+        for wheel in &self.wheels {
+            numbers.extend([wheel.load, wheel.slip_ratio, wheel.slip_angle]);
+        }
+        numbers
+    }
+}
+
 /// A car whose spec has been checked, with the parts worked out once.
 #[derive(Clone, Debug)]
 pub struct Car {
