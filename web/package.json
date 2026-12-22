@@ -1,0 +1,25 @@
+{
+  "name": "outlap-web",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "wasm": "cargo build --release -p outlap-wasm --target wasm32-unknown-unknown && wasm-bindgen --target web --out-dir src/wasm ../target/wasm32-unknown-unknown/release/outlap_wasm.wasm",
+    "predev": "npm run wasm",
+    "dev": "vite",
+    "typecheck": "tsc",
+    "lint": "biome check",
+    "format": "biome check --write",
+    "test": "node --test",
+    "prebuild": "npm run wasm",
+    "build": "tsc && vite build"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

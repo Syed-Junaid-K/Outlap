@@ -1,0 +1,5 @@
+# rustup reads this and installs whatever is missing.
+[toolchain]
+channel = "stable"
+components = ["clippy", "rustfmt"]
+targets = ["wasm32-unknown-unknown"]

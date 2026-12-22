@@ -1,0 +1,31 @@
+# The physics has to give the same bits natively and in WASM. The standard
+# library hands these functions to the platform's maths library, so they can
+# differ. The libm crate is the same Rust code everywhere.
+# sqrt and abs are missing on purpose: IEEE 754 fixes their results exactly.
+disallowed-methods = [
+  { path = "f64::sin", reason = "use libm::sin" },
+  { path = "f64::cos", reason = "use libm::cos" },
+  { path = "f64::sin_cos", reason = "use libm::sincos" },
+  { path = "f64::tan", reason = "use libm::tan" },
+  { path = "f64::asin", reason = "use libm::asin" },
+  { path = "f64::acos", reason = "use libm::acos" },
+  { path = "f64::atan", reason = "use libm::atan" },
+  { path = "f64::atan2", reason = "use libm::atan2" },
+  { path = "f64::sinh", reason = "use libm::sinh" },
+  { path = "f64::cosh", reason = "use libm::cosh" },
+  { path = "f64::tanh", reason = "use libm::tanh" },
+  { path = "f64::exp", reason = "use libm::exp" },
+  { path = "f64::exp2", reason = "use libm::exp2" },
+  { path = "f64::exp_m1", reason = "use libm::expm1" },
+  { path = "f64::ln", reason = "use libm::log" },
+  { path = "f64::ln_1p", reason = "use libm::log1p" },
+  { path = "f64::log", reason = "use libm::log" },
+  { path = "f64::log2", reason = "use libm::log2" },
+  { path = "f64::log10", reason = "use libm::log10" },
+  { path = "f64::powf", reason = "use libm::pow" },
+  { path = "f64::powi", reason = "multiply it out, or use libm::pow" },
+  { path = "f64::cbrt", reason = "use libm::cbrt" },
+  { path = "f64::hypot", reason = "use libm::hypot" },
+  { path = "std::time::Instant::now", reason = "the physics must not read a clock" },
+  { path = "std::time::SystemTime::now", reason = "the physics must not read a clock" },
+]

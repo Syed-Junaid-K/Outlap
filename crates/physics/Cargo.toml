@@ -1,0 +1,6 @@
+[package]
+name = "outlap-physics"
+description = "Vehicle physics for Outlap. Plain Rust: no WASM, browser or rendering code."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
