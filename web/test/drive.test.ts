@@ -173,6 +173,26 @@ test("holding the brake key stops the car straight, without locking up", () => {
   assert.ok(Math.abs(drive.state.y) < 0.01);
 });
 
+test("the brake key still stops the car when it is sideways", () => {
+  const drive = new Drive();
+  drive.hold({ throttle: 1 }, 1);
+  drive.hold({ steer: 1, throttle: 0.15, keyboard: false }, 0.7);
+  while (Math.abs(drive.sideslip) < 0.6) {
+    drive.step({ steer: 1, throttle: 1, keyboard: false });
+  }
+  const speed = drive.state.speed;
+  let time = 0;
+  while (drive.state.speed > 0.5) {
+    drive.step({ brake: 1 });
+    time += 1 / STEPS_PER_SECOND;
+    assert.ok(time < 10, "should stop");
+  }
+  // Sliding tyres still have about 1.1 g, and the pedal takes 0.25 s.
+  const quickest = speed / (1.1 * 9.81);
+  console.log(`brake: ${time.toFixed(2)} s, quickest ${quickest.toFixed(2)} s`);
+  assert.ok(time < 1.3 * quickest + 0.25, `${time} s from ${speed} m/s`);
+});
+
 /**
  * Laps a circle like a person: acts on what it saw 0.2 s ago, guesses where the
  * car has got to since, and steers for a point a little further round.

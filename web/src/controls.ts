@@ -2,7 +2,7 @@
 //
 // This runs once per physics step, before the physics. A replay only needs the
 // controls that come out of here, so the shaping can change without breaking it.
-import type { CarState } from "./car-state.ts";
+import type { CarState, WheelState } from "./car-state.ts";
 import { STEPS_PER_SECOND } from "./fixed-steps.ts";
 import type { CarSpec } from "./spec.ts";
 
@@ -67,25 +67,28 @@ export class Hands {
       this.#controls = { throttle, brake, steer };
       return this.#controls;
     }
-    const [frontLeft, frontRight, rearLeft, rearRight] = car.wheels.map(
-      (wheel) => Math.hypot(wheel.slipRatio, Math.tan(wheel.slipAngle)),
-    ) as [number, number, number, number];
+    const worst = (wheels: WheelState[], size: (wheel: WheelState) => number) =>
+      Math.max(...wheels.map(size));
+    // Spinning up a tyre that is already sliding sideways is what starts a spin,
+    // so the throttle minds both kinds of slip.
+    const poweredSlide = worst(car.wheels.slice(2), (wheel) =>
+      Math.hypot(wheel.slipRatio, Math.tan(wheel.slipAngle)),
+    );
+    // Brakes ease off so that a wheel doesn't lock and can still steer. One that
+    // is far past its sideways grip can't steer anyway, so there it may lock.
+    const locking = worst(car.wheels, (wheel) =>
+      Math.abs(Math.tan(wheel.slipAngle)) > 2 * this.#peakSlip
+        ? 0
+        : Math.abs(wheel.slipRatio),
+    );
     const press = (from: number, wanted: number, sliding: number) => {
       const to = wanted * this.#ease(sliding);
       const time = to > from ? PRESS_TIME : LIFT_TIME;
       return towards(from, to, 1 / (time * STEPS_PER_SECOND));
     };
     this.#controls = {
-      throttle: press(
-        before.throttle,
-        demand.throttle,
-        Math.max(rearLeft, rearRight),
-      ),
-      brake: press(
-        before.brake,
-        demand.brake,
-        Math.max(frontLeft, frontRight, rearLeft, rearRight),
-      ),
+      throttle: press(before.throttle, demand.throttle, poweredSlide),
+      brake: press(before.brake, demand.brake, locking),
       steer,
     };
     return this.#controls;
