@@ -179,7 +179,7 @@ fn top_speed_on_the_rev_limit_is_steady() {
         state = car.step(&state, &flat_out, DT);
         assert!(state.acceleration[0].abs() < 0.05, "hunting: {:?}", state.acceleration);
     }
-    // 681 rad/s at the motor, 3.9 to 1, 0.23 m wheels.
+    // 680.68 rad/s at the motor, 3.9 to 1, 0.23 m wheels.
     assert!(before > 0.95 * 40.2 && before <= 40.2, "{before} m/s");
 }
 

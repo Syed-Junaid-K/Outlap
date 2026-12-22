@@ -3,11 +3,27 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="icon" type="image/svg+xml" href="../assets/brand/outlap-icon-dark.svg" />
-    <title>Outlap</title>
+    <meta name="color-scheme" content="dark" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="/brand/outlap-icon-dark.svg"
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+    <title>Car settings | Outlap</title>
   </head>
   <body>
-    <p id="status">Loading…</p>
+    <header>
+      <img src="/brand/outlap-road-dark.svg" alt="Outlap" height="56" />
+      <h1>Car settings</h1>
+      <p>
+        The defaults are the recommended car. Change anything, then save it as
+        your own setup.
+      </p>
+    </header>
+    <main>
+      <p id="loading">Loading the physics…</p>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

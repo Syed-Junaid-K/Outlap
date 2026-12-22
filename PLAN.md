@@ -81,7 +81,7 @@ Checked in December 2026 against the Formula Bharat 2027 rules V1.4 (25 November
 - [x] Physics: four wheels, load-sensitive tyres with combined slip, weight transfer, drag, downforce, rear-wheel drive
 - [ ] Box car on a flat plane with skidpad cones, chase camera, keyboard and gamepad
 - [ ] Small debug panel: speed, lateral g, load and slip at each wheel
-- [ ] Settings page: every `CarSpec` value adjustable, reset to the defaults, save named setups
+- [x] Settings page: every `CarSpec` value adjustable, reset to the defaults, save named setups
 
 Done when the tests pass, it holds 60 fps on a weak laptop, and the car is predictable: it slides when pushed too hard and the slide can be caught.
 
