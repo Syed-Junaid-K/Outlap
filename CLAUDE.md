@@ -35,4 +35,17 @@ At the end of each phase, have a read-only subagent with fresh context review th
 
 ## Commands
 
-Fill this in as the project is set up: install, dev server, test, lint, build.
+Once: install Rust through rustup and Node 22.18 or newer, then run `cargo install wasm-bindgen-cli --version 0.2.130 --locked`. That version has to match `wasm-bindgen` in `crates/wasm/Cargo.toml`.
+
+From the top folder:
+
+- Test the physics: `cargo test --workspace`
+- Lint the Rust: `cargo fmt --check` and `cargo clippy --workspace --all-targets -- -D warnings`
+
+From `web/`:
+
+- Install: `npm install`
+- Dev server: `npm run dev`
+- Production build: `npm run build`. This also rebuilds the WASM.
+- Lint: `npm run lint`. `npm run format` fixes what it can.
+- Test: `npm test`. Build first, because the tests load the built WASM.

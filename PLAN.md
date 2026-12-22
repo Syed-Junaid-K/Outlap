@@ -55,13 +55,14 @@ Watch out for low speed: slip ratio and slip angle divide by speed, so they need
 
 ## Track and class rules
 
-Check these against the current Formula Bharat rulebook before relying on them. Most were read from V1.0, and V1.4 is newer.
+Checked in December 2026 against the Formula Bharat 2027 rules V1.4 (25 November 2026) and the Formula Student 2026 rules. Check again when a newer version comes out.
 
 - CV: four-stroke, 710 cc maximum
 - EV: 80 kW maximum
-- Acceleration: 75 m straight
-- Skidpad: inner circles 15.25 m across, outer circles 21.25 m, centres 18.25 m apart (from the Formula Student UK 2026 rules)
+- Acceleration: 75 m straight, with the car staged 0.30 m behind the start line
+- Skidpad: inner circles 15.25 m across, outer circles 21.25 m, centres 18.25 m apart
 - Autocross: under 1.5 km, at least 3 m wide, straights up to 80 m, slalom cones 7.5 to 12 m apart
+- Turning circle: the car must be able to turn round inside 9 m, which sets the least steering lock
 
 ## Phases
 
