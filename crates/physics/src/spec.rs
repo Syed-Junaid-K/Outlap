@@ -4,7 +4,7 @@
 //! `CarSpec::check` has to pass before the physics uses any of it.
 //! All values are SI: kg, m, N, W, rad.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// Tyre load at which `Tyres::friction` is quoted, N. Roughly what each tyre
 /// of a 300 kg car carries when standing still.
@@ -50,6 +50,7 @@ pub struct Chassis {
     pub front_weight: f64,
     /// Resistance to spinning about the vertical axis, kg m^2.
     /// Estimated when missing, see `Chassis::yaw_inertia_or_estimate`.
+    #[serde(default, deserialize_with = "number_not_null")]
     pub yaw_inertia: Option<f64>,
     /// Share of the cornering load transfer that the front axle takes, 0 to 1.
     /// More at the front makes the car push wide, less makes the rear slide.
@@ -134,6 +135,12 @@ pub enum Powertrain {
     },
 }
 
+/// An optional value is left out, not set to null, so that there is only one way
+/// to say "estimate it".
+fn number_not_null<'de, D: Deserializer<'de>>(from: D) -> Result<Option<f64>, D::Error> {
+    f64::deserialize(from).map(Some)
+}
+
 /// Why a spec was rejected. Serialised to JSON for the settings page.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct SpecError {
@@ -204,7 +211,14 @@ impl Chassis {
 
 impl CarSpec {
     pub fn from_json(json: &str) -> Result<Self, SpecError> {
-        serde_json::from_str(json).map_err(|e| SpecError::new("", e.to_string()))
+        let unreadable = |e: serde_json::Error| SpecError::new("", e.to_string());
+        let value: serde_json::Value = serde_json::from_str(json).map_err(unreadable)?;
+        // serde would also take a plain list of values for any of the structs,
+        // but everyone else who reads a spec looks values up by name.
+        if !value.as_object().is_some_and(|spec| spec.values().all(|part| !part.is_array())) {
+            return Err(SpecError::new("", "a spec is made of named values, not lists"));
+        }
+        serde_json::from_value(value).map_err(unreadable)
     }
 
     /// The limits are wide on purpose. They keep out values that make no
@@ -235,7 +249,7 @@ impl CarSpec {
         in_range("tyres.radius", t.radius, 0.1, 0.6)?;
         in_range("tyres.width", t.width, 0.03, 0.6)?;
         in_range("tyres.friction", t.friction, 0.1, 3.0)?;
-        in_range("tyres.load_sensitivity", t.load_sensitivity, 0.0, 0.5)?;
+        in_range("tyres.load_sensitivity", t.load_sensitivity, 0.0, 0.3)?;
 
         in_range("aero.drag_area", self.aero.drag_area, 0.0, 10.0)?;
         in_range("aero.downforce_area", self.aero.downforce_area, 0.0, 20.0)?;

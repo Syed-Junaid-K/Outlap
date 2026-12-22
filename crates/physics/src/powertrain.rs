@@ -5,10 +5,6 @@ use crate::spec::Powertrain;
 /// Drive is lost for this long during a gear change, s. A decent paddle shift.
 pub const SHIFT_TIME: f64 = 0.1;
 
-/// The rev limiter fades torque out over this last share of the speed range. A
-/// hard cut would switch the drive on and off every step.
-const LIMITER_BAND: f64 = 0.02;
-
 impl Powertrain {
     pub fn gear_count(&self) -> u8 {
         match self {
@@ -17,40 +13,54 @@ impl Powertrain {
         }
     }
 
-    /// Torque on the rear axle, N m. `axle_speed` is the average speed of the
-    /// two rear wheels, rad/s.
-    pub fn axle_torque(&self, throttle: f64, axle_speed: f64, gear: u8) -> f64 {
+    /// Engine or motor turns for each turn of the wheels.
+    fn ratio(&self, gear: u8) -> f64 {
         match self {
-            Self::Cv { torque_curve, gear_ratios, final_drive, efficiency } => {
-                let ratio = gear_ratios[usize::from(gear) - 1] * final_drive;
+            Self::Cv { gear_ratios, final_drive, .. } => {
+                gear_ratios[usize::from(gear) - 1] * final_drive
+            }
+            Self::Ev { gear_ratio, .. } => *gear_ratio,
+        }
+    }
+
+    /// Axle speed at the last point of the torque curve, rad/s. The drive never
+    /// turns the wheels faster than this.
+    pub fn axle_speed_limit(&self, gear: u8) -> f64 {
+        let (Self::Cv { torque_curve, .. } | Self::Ev { torque_curve, .. }) = self;
+        torque_curve[torque_curve.len() - 1][0] / self.ratio(gear)
+    }
+
+    /// Torque on the rear axle, N m. `axle_speed` is the average speed of the
+    /// two rear wheels, rad/s. The rev limit is applied by the caller.
+    pub fn axle_torque(&self, throttle: f64, axle_speed: f64, gear: u8) -> f64 {
+        let ratio = self.ratio(gear);
+        match self {
+            Self::Cv { torque_curve, efficiency, .. } => {
                 // Below the first point of the curve the engine would stall, so
                 // the clutch slips and holds it there. That is the whole launch.
                 let engine_speed = (axle_speed * ratio).max(torque_curve[0][0]);
                 throttle * torque_at(torque_curve, engine_speed) * ratio * efficiency
             }
-            Self::Ev { torque_curve, power_limit, gear_ratio, efficiency } => {
+            Self::Ev { torque_curve, power_limit, efficiency, .. } => {
                 // The rules measure power at the battery, before any losses.
                 // power = torque * speed. Below 1 rad/s the limit means nothing.
-                let motor_speed = (axle_speed * gear_ratio).max(1.0);
+                let motor_speed = (axle_speed * ratio).max(1.0);
                 let torque = torque_at(torque_curve, motor_speed).min(power_limit / motor_speed);
-                throttle * torque * gear_ratio * efficiency
+                throttle * torque * ratio * efficiency
             }
         }
     }
 }
 
+/// Reads the curve along straight lines. Beyond either end it stays level.
 fn torque_at(curve: &[[f64; 2]], speed: f64) -> f64 {
-    let [first, last] = [curve[0], curve[curve.len() - 1]];
-    let below_limit = (last[0] - speed) / (last[0] * LIMITER_BAND);
-    let torque = if speed <= first[0] {
-        first[1]
-    } else {
-        curve.windows(2).find(|pair| speed <= pair[1][0]).map_or(last[1], |pair| {
-            let [from, to] = [pair[0], pair[1]];
-            from[1] + (to[1] - from[1]) * (speed - from[0]) / (to[0] - from[0])
-        })
-    };
-    torque * below_limit.clamp(0.0, 1.0)
+    if speed <= curve[0][0] {
+        return curve[0][1];
+    }
+    curve.windows(2).find(|pair| speed <= pair[1][0]).map_or(curve[curve.len() - 1][1], |pair| {
+        let [from, to] = [pair[0], pair[1]];
+        from[1] + (to[1] - from[1]) * (speed - from[0]) / (to[0] - from[0])
+    })
 }
 
 #[cfg(test)]
@@ -64,13 +74,7 @@ mod tests {
         assert_eq!(torque_at(&CURVE, 0.0), 40.0);
         assert_eq!(torque_at(&CURVE, 150.0), 50.0);
         assert_eq!(torque_at(&CURVE, 600.0), 55.0);
-    }
-
-    #[test]
-    fn torque_fades_to_nothing_at_the_last_point() {
-        assert!((torque_at(&CURVE, 990.0) - 25.0).abs() < 0.1);
-        assert_eq!(torque_at(&CURVE, 1000.0), 0.0);
-        assert_eq!(torque_at(&CURVE, 5000.0), 0.0);
+        assert_eq!(torque_at(&CURVE, 5000.0), 50.0);
     }
 
     #[test]
@@ -97,5 +101,6 @@ mod tests {
         };
         assert_eq!(cv.axle_torque(1.0, 50.0, 1), 300.0);
         assert_eq!(cv.axle_torque(1.0, 50.0, 2), 150.0);
+        assert_eq!((cv.axle_speed_limit(1), cv.axle_speed_limit(2)), (1000.0 / 6.0, 1000.0 / 3.0));
     }
 }

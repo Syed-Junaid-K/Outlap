@@ -55,7 +55,9 @@ impl Tyre {
 
     /// Peak force divided by load. Each extra `REFERENCE_LOAD` takes the same
     /// share off, which matches a straight line in the normal range and, unlike
-    /// the line, never reaches zero.
+    /// the line, never reaches zero. Total grip, friction times load, still rises
+    /// with load up to -`REFERENCE_LOAD` / ln(1 - sensitivity). That is 5900 N at
+    /// 12% and 2100 N at the 30% that `CarSpec::check` allows at most.
     pub fn friction(&self, load: f64) -> f64 {
         let extra = (load - REFERENCE_LOAD) / REFERENCE_LOAD;
         self.friction * libm::pow(1.0 - self.load_sensitivity, extra)
@@ -103,7 +105,7 @@ mod tests {
     }
 
     #[test]
-    fn more_load_still_means_more_force() {
+    fn more_load_still_means_more_force_up_to_5_kn() {
         let grip: Vec<f64> = (0..=50)
             .map(|i| f64::from(i) * 100.0)
             .map(|load| tyre().friction(load) * load)

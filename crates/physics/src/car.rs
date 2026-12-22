@@ -50,7 +50,9 @@ pub struct Wheel {
     pub load: f64,
     /// Slip along the wheel: positive when it spins faster than the road.
     pub slip_ratio: f64,
-    /// Angle between where the wheel points and where it goes, rad.
+    /// Sideways sliding compared with rolling, as an angle, rad. For a wheel
+    /// that rolls freely this is the angle between where it points and where it
+    /// goes. It reads less than that in wheelspin and below about 1 m/s.
     /// Positive when the wheel slides to its right, which pushes the car left.
     pub slip_angle: f64,
 }
@@ -340,6 +342,16 @@ impl Car {
             (WHEEL_INERTIA * state.wheel_speeds[i] + h * (drive + road)) / inertia[i]
         });
 
+        // The rev limiter takes back whatever drive would turn the axle past its
+        // limit, and no more than that. Cutting the torque above the limit
+        // instead would switch the drive on and off all the time.
+        let limit = self.spec.powertrain.axle_speed_limit(state.gear);
+        let past_limit = ((speeds[2] + speeds[3]) / 2.0 - limit).max(0.0);
+        let to_limit = 2.0 * past_limit / (1.0 / inertia[2] + 1.0 / inertia[3]);
+        let taken_back = to_limit.min(h * drive / 2.0);
+        speeds[2] -= taken_back / inertia[2];
+        speeds[3] -= taken_back / inertia[3];
+
         // The differential is a clutch between the rear wheels. It drags them
         // towards the same speed, moving up to a set share of the drive torque
         // from the faster wheel to the slower one.
@@ -460,6 +472,23 @@ fn length(x: f64, y: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// However the load is shared out, it has to balance the whole roll moment
+    /// until the car is about to tip over.
+    #[test]
+    fn a_lifted_wheel_hands_its_share_of_the_roll_moment_to_the_other_axle() {
+        let mut spec = CarSpec::from_json(include_str!("../../../cars/reference-ev.json")).unwrap();
+        spec.chassis.front_roll_stiffness = 0.8;
+        let car = Car::new(spec).unwrap();
+        // Tipping takes weight * half track = 1766 N m. The front axle alone
+        // lifts a wheel at 795 N m, which is a moment of 993 N m at 80%.
+        for roll_moment in [500.0, 990.0, 1000.0, 1400.0, 1760.0, -1400.0] {
+            let [fl, fr, rl, rr] = car.wheel_loads(0.0, 0.0, roll_moment);
+            let balanced = (fr - fl + rr - rl) * 1.2 / 2.0;
+            assert!((balanced - roll_moment).abs() < 1e-6, "{balanced} for {roll_moment}");
+            assert_eq!(fl.min(fr) == 0.0, roll_moment.abs() > 993.0, "{roll_moment}");
+        }
+    }
 
     /// With the rear wheels off the ground, only drive and the differential act
     /// on them, so the torque on each can be read from how much it speeds up.

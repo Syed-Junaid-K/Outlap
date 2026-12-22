@@ -68,6 +68,27 @@ fn text_that_is_not_a_spec_is_an_error() {
     assert!(with("/chassis/mass", json!(null)).is_err());
 }
 
+/// The settings page looks values up by name, so a spec has to be made of named
+/// values all the way down. JSON libraries are more forgiving than that.
+#[test]
+fn lists_in_place_of_named_values_are_an_error() {
+    let as_list = |value: &Value| Value::from_iter(value.as_object().unwrap().values().cloned());
+    let spec: Value = serde_json::from_str(EV).unwrap();
+    assert!(Car::from_json(&as_list(&spec).to_string()).is_err());
+    for group in ["chassis", "tyres", "aero", "brakes", "steering", "differential", "powertrain"] {
+        let mut spec = spec.clone();
+        spec[group] = as_list(&spec[group]);
+        assert!(Car::from_json(&spec.to_string()).is_err(), "{group}");
+    }
+}
+
+#[test]
+fn yaw_inertia_may_be_missing_but_not_null() {
+    let mut spec: Value = serde_json::from_str(EV).unwrap();
+    spec["chassis"]["yaw_inertia"] = Value::Null;
+    assert!(Car::from_json(&spec.to_string()).is_err());
+}
+
 #[test]
 fn yaw_inertia_is_estimated_only_when_missing() {
     let mut spec: CarSpec = serde_json::from_str(EV).unwrap();

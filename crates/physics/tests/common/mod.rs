@@ -72,8 +72,10 @@ pub fn time_75m(car: &Car, launch: Launch) -> f64 {
 pub struct CircleResult {
     /// Time for one lap at the highest speed held, s.
     pub lap_time: f64,
-    /// Which way the car left the circle when it finally could not hold it.
+    /// Whether it ended by drifting out of the circle.
     pub ran_wide: bool,
+    /// The furthest the car pointed away from where it was going, rad.
+    pub most_sideslip: f64,
 }
 
 /// Drives a left-hand circle a little faster all the time until the car can no
@@ -89,6 +91,7 @@ pub fn steady_circle(car: &Car, radius: f64) -> CircleResult {
         ..State::default()
     };
     let (mut target, mut best, mut ran_wide) = (start, 0.0_f64, false);
+    let mut most_sideslip = 0.0_f64;
     let (mut throttle_trim, mut steer_trim) = (0.0_f64, 0.3_f64);
     for step in 0..(90.0 / DT) as u32 {
         target += 0.1 * DT;
@@ -113,12 +116,13 @@ pub fn steady_circle(car: &Car, radius: f64) -> CircleResult {
             continue;
         }
         if too_wide.abs() > 0.25 || too_slow > 0.3 {
-            ran_wide = too_wide > 0.0;
+            ran_wide = too_wide > 0.25;
             break;
         }
         best = best.max(speed(&state));
+        most_sideslip = most_sideslip.max(sideslip(&state).abs());
     }
-    CircleResult { lap_time: 2.0 * PI * radius / best, ran_wide }
+    CircleResult { lap_time: 2.0 * PI * radius / best, ran_wide, most_sideslip }
 }
 
 /// A busy mix of inputs built from whole numbers, so every platform gets
