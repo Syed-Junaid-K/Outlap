@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "name": "Reference EV",
+  "class": "formula",
+  "chassis": {
+    "mass": 300,
+    "wheelbase": 1.55,
+    "track_front": 1.2,
+    "track_rear": 1.2,
+    "cg_height": 0.3,
+    "front_weight": 0.45,
+    "front_roll_stiffness": 0.5
+  },
+  "tyres": {
+    "compound": "soft",
+    "radius": 0.23,
+    "width": 0.19,
+    "friction": 1.4,
+    "load_sensitivity": 0.12
+  },
+  "aero": { "drag_area": 1.2, "downforce_area": 2, "front_downforce": 0.45 },
+  "brakes": { "max_force": 6000, "front_bias": 0.7 },
+  "steering": { "max_angle": 0.5 },
+  "differential": { "lock": 0.2 },
+  "powertrain": {
+    "type": "ev",
+    "torque_curve": [
+      [0, 220],
+      [576, 220],
+      [681, 180]
+    ],
+    "power_limit": 80000,
+    "gear_ratio": 3.9,
+    "efficiency": 0.9
+  }
+}
