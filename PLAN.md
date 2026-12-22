@@ -1,0 +1,116 @@
+# Outlap plan
+
+## What makes it different
+
+Cone-racing games and Formula Student mods for existing simulators already exist. Outlap's difference is that you bring your own CAD model, set real specs, and send someone a link they can open and drive with no install. When choosing what to build, favour that and the quality of the physics.
+
+## Decisions
+
+| Decision | Reason |
+|---|---|
+| Browser game, not Godot or Bevy | No install, a shared car is just a URL, and CAD files can be processed on the page. The tracks are flat tarmac plus cones, so a scene editor adds little. |
+| Physics in Rust, compiled to WASM | Fast and deterministic. The same code can re-run a lap on a server to check leaderboard times. |
+| Custom vehicle model, no physics engine | Tyres, weight transfer and drivetrain are the whole game. A general rigid-body engine doesn't help with them. |
+| The uploaded model is visual only | Physics can't be read from a mesh. The player marks the wheel centres and enters mass and centre of gravity. Collisions use a simple box. |
+| GLB first, STEP later | SolidWorks can export GLB. STEP can be added in the browser with an OpenCascade WASM build. |
+| Tyre grip coefficient falls as load rises | Without this, adding weight does nothing in corners and most build choices stop mattering. |
+| Battery size limits power as well as adding weight | Otherwise the smallest battery always wins. |
+| No fuel tank choice until Endurance exists | A few kilograms of fuel makes almost no difference in short events. |
+| Made-up names for parts | Real exhaust and tyre brands are trademarks. |
+
+## The contract
+
+Agree both of these before writing other code.
+
+**`CarSpec`**: versioned JSON (`"version": 1`), SI units.
+
+- identity: name, class (`formula` or `kart`)
+- chassis: total mass including driver, wheelbase, front and rear track width, centre of gravity height, front weight fraction, yaw inertia (estimated if not given)
+- tyres: compound, radius, width, peak friction, load sensitivity
+- aero: drag area, downforce area, front downforce fraction
+- brakes: maximum force, front bias
+- steering: maximum angle
+- powertrain, one of:
+  - `cv`: engine torque curve, gear ratios, final drive, efficiency
+  - `ev`: motor torque curve, battery power limit, gear ratio, efficiency
+
+**`step(state, inputs, dt) -> state`**: inputs are throttle, brake, steer and gear requests. Fixed timestep of 1/240 s, with rendering interpolated between steps.
+
+## Physics targets
+
+These come from a rough hand model, so treat them as sanity checks. Replace them with measured data from a real car when there is some.
+
+Reference car: 300 kg with driver, 80 kW, 90% drivetrain efficiency, wheelbase 1.55 m, track 1.2 m, centre of gravity 0.30 m high, 55% of weight on the rear, rear-wheel drive, drag area 1.2 m², downforce area 2.0 m², air density 1.2 kg/m³. Tyre friction 1.4 at 750 N per tyre, falling 12% for each extra 750 N.
+
+| Test | Target |
+|---|---|
+| 75 m from standstill, timed after 0.3 m of rollout | about 3.8 s, within 8% |
+| Steady circle of 9.125 m radius (the skidpad driving line) | about 5.15 s a lap, within 8% |
+| Same car with 30 kg more | slower at both |
+| Same power, less mass | never slower in a straight line |
+| Same inputs twice | identical state, bit for bit |
+| Car at rest, no inputs | stays at rest with no jitter |
+
+Watch out for low speed: slip ratio and slip angle divide by speed, so they need careful handling near zero.
+
+## Track and class rules
+
+Check these against the current Formula Bharat rulebook before relying on them. Most were read from V1.0, and V1.4 is newer.
+
+- CV: four-stroke, 710 cc maximum
+- EV: 80 kW maximum
+- Acceleration: 75 m straight
+- Skidpad: inner circles 15.25 m across, outer circles 21.25 m, centres 18.25 m apart (from the Formula Student UK 2026 rules)
+- Autocross: under 1.5 km, at least 3 m wide, straights up to 80 m, slalom cones 7.5 to 12 m apart
+
+## Phases
+
+### Phase 1: a box car that is good to drive (current)
+
+- [ ] Repo, workspace, linting, CI that runs the tests on every push
+- [ ] `CarSpec` and `step()` agreed
+- [ ] Tests for the targets above
+- [ ] Physics: four wheels, load-sensitive tyres with combined slip, weight transfer, drag, downforce, rear-wheel drive
+- [ ] Box car on a flat plane with skidpad cones, chase camera, keyboard and gamepad
+- [ ] Small debug panel: speed, lateral g, load and slip at each wheel
+
+Done when the tests pass, it holds 60 fps on a weak laptop, and the car is predictable: it slides when pushed too hard and the slide can be caught.
+
+### Phase 2: a real car
+
+- [ ] Load a real Formula Student car GLB in place of the box, with wheels that spin and steer
+- [ ] Lap timer, cone hits and penalties
+- [ ] Acceleration and autocross tracks
+- [ ] Put it online
+
+Done when five people have driven it and want another go.
+
+### Phase 3: bring your own car
+
+- [ ] Upload a GLB, fix its scale and direction, reduce its triangle count in the browser
+- [ ] Click the four wheel centres, fill in a short spec form with sensible defaults
+- [ ] Share link. Cars are unlisted by default and can be deleted
+- [ ] Limits on file size and triangle count, and checks on every uploaded file
+
+Done when a teammate gets their own car driving in under five minutes without help.
+
+### Phase 4: the garage
+
+- [ ] CV or EV, engine or motor, battery, tyres, exhaust, aero sliders
+- [ ] Ghost laps
+
+Done when no single build wins every event.
+
+### Phase 5: kart
+
+- [ ] Its own model: solid rear axle, no suspension, inside rear wheel lifts in corners
+- [ ] One kart track
+
+### Later
+
+STEP import, Endurance with energy use, swappable bodywork, leaderboard with laps re-run on a server, live multiplayer.
+
+## Open questions
+
+- Where shared cars are stored. Not needed until Phase 3.
+- Licence for the repo.
