@@ -39,6 +39,7 @@
             <dt>Gamepad</dt>
             <dd>Left stick, triggers, Y to reset</dd>
           </dl>
+          <button id="open-wheel" type="button">Set up a steering wheel</button>
         </details>
       </div>
     </main>
@@ -52,6 +53,13 @@
           your own setup.
         </p>
         <form id="leave-settings" method="dialog"><button type="submit">Back to driving</button></form>
+      </header>
+    </dialog>
+
+    <dialog id="wheel" aria-labelledby="wheel-title">
+      <header>
+        <h2 id="wheel-title">Steering wheel</h2>
+        <form method="dialog"><button type="submit">Back to driving</button></form>
       </header>
     </dialog>
     <script type="module" src="/src/main.ts"></script>

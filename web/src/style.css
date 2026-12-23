@@ -351,6 +351,57 @@ section {
   width: 100%;
 }
 
+#open-wheel {
+  margin-top: 0.75rem;
+}
+
+#wheel {
+  box-sizing: border-box;
+  width: min(34rem, 100% - 2rem);
+  padding: 0 1.5rem 1.5rem;
+  color: inherit;
+  background: var(--tarmac);
+  border: 1px solid var(--seam);
+  border-radius: 6px;
+}
+
+#wheel::backdrop {
+  background: rgb(23 25 28 / 0.7);
+}
+
+#wheel header {
+  grid-template-columns: 1fr auto;
+}
+
+#wheel h2 {
+  font-size: 1.5rem;
+}
+
+/* Tall enough for the longest step, so the buttons stay put. */
+#wheel [role="status"] {
+  min-height: 4.2em;
+  margin-top: 1rem;
+}
+
+#wheel .hint {
+  font-size: 0.875rem;
+  color: var(--dust);
+}
+
+.meters {
+  margin-top: 1rem;
+}
+
+.meters label {
+  display: grid;
+  grid-template-columns: 6rem 1fr;
+  align-items: center;
+}
+
+.meters meter {
+  width: 100%;
+}
+
 :focus-visible {
   outline: 2px solid var(--marking);
   outline-offset: 2px;

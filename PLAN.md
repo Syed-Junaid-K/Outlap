@@ -21,6 +21,7 @@ Cone-racing games and Formula Student mods for existing simulators already exist
 | Front roll stiffness and differential lock are part of `CarSpec` | They largely decide whether the car pushes wide or spins. In a trial model each moved the skidpad lap by 0.3 to 0.5 s. |
 | `gear` is the gear wanted, not "up" or "down" | Input is read less often than the physics steps, so a repeated "up" could shift twice. |
 | Steering keys and sticks ask for a slip angle, not a wheel angle | Full lock on a key press just ploughs on. A held key or a full stick turns the front wheels to where they grip best, and at rest they follow the way the car is moving, which catches slides. Keys also ease off the pedals when a tyre slides, but gamepad triggers don't. All of this happens before `step()`, so a replay only needs the controls. |
+| A steering wheel gets no steering help | The driver's hands do that job. Every wheel numbers its controls differently, so the player moves each one once. There is no force feedback because browsers have no standard way to drive the motor. |
 | No reverse gear, a reset key instead | The rules ban reversing, and a reset gets a spun car going faster. |
 
 ## The contract
@@ -93,6 +94,7 @@ Where it stands: the tests pass, and the car was driven by hand and judged good 
 - [ ] Load a real Formula Student car GLB in place of the box, with wheels that spin and steer
 - [ ] Lap timer, cone hits and penalties
 - [ ] Acceleration and autocross tracks
+- [x] Steering wheel and pedals: a setup screen learns each control, and the wheel sets the front wheels' angle directly. No force feedback. Only tried with a simulated wheel so far
 - [ ] Put it online
 
 Done when five people have driven it and want another go.

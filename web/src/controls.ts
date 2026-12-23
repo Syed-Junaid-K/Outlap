@@ -17,6 +17,8 @@ export interface Controls {
 export interface Demand extends Controls {
   /** Keys can't be half pressed, so they get help with the pedals. */
   keyboard: boolean;
+  /** Set for a steering wheel, where the driver picks the angle themselves. */
+  direct?: boolean;
 }
 
 /** How fast a driver can turn the front wheels, rad/s. */
@@ -61,7 +63,9 @@ export class Hands {
           1 / (KEY_STEER_TIME * STEPS_PER_SECOND),
         )
       : demand.steer;
-    const steer = this.#steer(this.#turn, car, before.steer);
+    const steer = demand.direct
+      ? demand.steer
+      : this.#steer(this.#turn, car, before.steer);
     if (!demand.keyboard) {
       const { throttle, brake } = demand;
       this.#controls = { throttle, brake, steer };

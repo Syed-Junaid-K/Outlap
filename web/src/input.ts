@@ -1,4 +1,11 @@
 import type { Demand } from "./controls.ts";
+import {
+  type ButtonAction,
+  connectedDevices,
+  demandFromWheel,
+  pressedOnWheel,
+  type WheelSetup,
+} from "./wheel.ts";
 
 const KEYS = {
   throttle: ["ArrowUp", "KeyW"],
@@ -48,11 +55,13 @@ interface Actions {
   shift(by: 1 | -1): void;
 }
 
-/** Listens to the keyboard and polls the gamepad. */
+/** Listens to the keyboard and polls the wheel or gamepad. */
 export class Input {
+  /** The wheel the player has set up. It comes before a gamepad. */
+  wheel: WheelSetup | undefined;
   readonly #held = new Set<string>();
   readonly #actions: Actions;
-  #padHeld = new Set<number>();
+  #buttonsHeld = new Set<ButtonAction>();
 
   /** `isPaused` stops the keys driving while the player types in settings. */
   constructor(actions: Actions, isPaused: () => boolean) {
@@ -80,26 +89,32 @@ export class Input {
 
   /** What the player wants now. Call once a frame. */
   read(): Demand {
-    const pad = navigator
-      .getGamepads()
-      .find((pad) => pad?.connected && pad.mapping === "standard");
-    if (pad) this.#pressPadButtons(pad);
-    return pad && this.#held.size === 0
-      ? demandFromPad(pad)
-      : demandFromKeys(this.#held);
+    const devices = connectedDevices();
+    const wheel = devices.some(({ id }) => id === this.wheel?.steer.device)
+      ? this.wheel
+      : undefined;
+    const pad = devices.find(({ mapping }) => mapping === "standard");
+    this.#press(
+      wheel
+        ? pressedOnWheel(wheel, devices)
+        : new Set(
+            (["reset", "gearUp", "gearDown"] as const).filter(
+              (action) => pad?.buttons[PAD[action]]?.pressed,
+            ),
+          ),
+    );
+    if (this.#held.size > 0) return demandFromKeys(this.#held);
+    if (wheel) return demandFromWheel(wheel, devices);
+    return pad ? demandFromPad(pad) : demandFromKeys(this.#held);
   }
 
-  #pressPadButtons({ buttons }: Gamepad) {
-    const held = new Set(
-      [PAD.reset, PAD.gearUp, PAD.gearDown].filter(
-        (index) => buttons[index]?.pressed,
-      ),
-    );
-    const pressed = (index: number) =>
-      held.has(index) && !this.#padHeld.has(index);
-    if (pressed(PAD.reset)) this.#actions.reset();
-    if (pressed(PAD.gearUp)) this.#actions.shift(1);
-    if (pressed(PAD.gearDown)) this.#actions.shift(-1);
-    this.#padHeld = held;
+  /** Acts on buttons that have gone down since the last frame. */
+  #press(held: Set<ButtonAction>) {
+    const isNew = (action: ButtonAction) =>
+      held.has(action) && !this.#buttonsHeld.has(action);
+    if (isNew("reset")) this.#actions.reset();
+    if (isNew("gearUp")) this.#actions.shift(1);
+    if (isNew("gearDown")) this.#actions.shift(-1);
+    this.#buttonsHeld = held;
   }
 }

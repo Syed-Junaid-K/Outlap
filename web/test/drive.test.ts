@@ -118,6 +118,13 @@ test("holding a steering key turns as hard as the front tyres can, no harder", (
   assert.ok(Math.abs(Math.tan(angle) / peakSlip() - 1) < 0.15, `${angle} rad`);
 });
 
+test("a steering wheel turns the front wheels exactly as far as it says", () => {
+  const drive = new Drive();
+  drive.hold({ throttle: 1 }, 1);
+  drive.step({ steer: 0.3, throttle: 0.4, keyboard: false, direct: true });
+  assert.deepEqual(drive.controls, { throttle: 0.4, brake: 0, steer: 0.3 });
+});
+
 test("full lock is there when parking", () => {
   const drive = new Drive();
   drive.hold({ steer: 1 }, 1);

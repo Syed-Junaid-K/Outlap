@@ -7,6 +7,7 @@ import type { Panel } from "./panel.ts";
 import type { Pose, SkidpadScene } from "./scene.ts";
 import type { CarSpec } from "./spec.ts";
 import { peakSlip, Sim } from "./wasm/outlap_wasm.js";
+import type { WheelSetup } from "./wheel.ts";
 
 /**
  * How far the body leans in a 1 g corner or under 1 g of braking, rad. The
@@ -81,6 +82,11 @@ export class Game {
     this.#gear = 1;
     this.#now = this.#before = this.#standing();
     this.#scene.snapCamera(0);
+  }
+
+  /** Drives with this steering wheel whenever it is plugged in. */
+  setWheel(wheel: WheelSetup | undefined) {
+    this.#input.wheel = wheel;
   }
 
   /** Lets go of every key, because the page won't see them being released. */

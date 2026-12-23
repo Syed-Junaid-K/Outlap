@@ -4,9 +4,11 @@ import { Game } from "./game.ts";
 import { Panel } from "./panel.ts";
 import { SkidpadScene } from "./scene.ts";
 import { mountSettings } from "./settings.ts";
-import { Setups } from "./setups.ts";
+import { Setups, type Store } from "./setups.ts";
 import type { CarSpec, SpecError } from "./spec.ts";
 import init, { checkSpec, peakSlip } from "./wasm/outlap_wasm.js";
+import { loadWheel, saveWheel } from "./wheel.ts";
+import { mountWheelSetup } from "./wheel-setup.ts";
 
 function find<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -25,12 +27,13 @@ try {
     const error = checkSpec(JSON.stringify(spec));
     return error === undefined ? undefined : JSON.parse(error);
   };
+  // Reading `localStorage` itself can throw when the browser blocks it.
+  const store: Store = {
+    getItem: (key) => localStorage.getItem(key),
+    setItem: (key, value) => localStorage.setItem(key, value),
+  };
   const setups = new Setups(
-    // Reading `localStorage` itself can throw when the browser blocks it.
-    {
-      getItem: (key) => localStorage.getItem(key),
-      setItem: (key, value) => localStorage.setItem(key, value),
-    },
+    store,
     defaults.ev,
     (spec) => check(spec) === undefined,
   );
@@ -38,13 +41,26 @@ try {
   const dialog = find<HTMLDialogElement>("settings");
   const settings = mountSettings(dialog, { setups, defaults, check });
 
+  const wheelDialog = find<HTMLDialogElement>("wheel");
+
   let driven = setups.current;
   const game = new Game(
     driven,
     scene,
     new Panel(find("telemetry"), peakSlip()),
-    () => dialog.open,
+    () => dialog.open || wheelDialog.open,
   );
+
+  const wheel = loadWheel(store);
+  game.setWheel(wheel);
+  const wheelSetup = mountWheelSetup(wheelDialog, wheel, (setup) => {
+    game.setWheel(setup);
+    return saveWheel(store, setup);
+  });
+  find("open-wheel").addEventListener("click", () => {
+    game.letGo();
+    wheelSetup.open();
+  });
 
   find("open-settings").addEventListener("click", () => {
     game.letGo();
