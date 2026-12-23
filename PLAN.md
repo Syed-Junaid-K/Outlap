@@ -86,6 +86,8 @@ Checked in December 2026 against the Formula Bharat 2027 rules V1.4 (25 November
 
 Done when the tests pass, it holds 60 fps on a weak laptop, and the car is predictable: it slides when pushed too hard and the slide can be caught.
 
+Where it stands: the tests pass, and the car was driven by hand and judged good in December 2026. It runs at 144 fps on Intel UHD integrated graphics, but hasn't been tried on a weaker laptop. CI is written but has never run, because there is no GitHub repo yet.
+
 ### Phase 2: a real car
 
 - [ ] Load a real Formula Student car GLB in place of the box, with wheels that spin and steer
