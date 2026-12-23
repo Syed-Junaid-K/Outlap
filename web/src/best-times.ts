@@ -1,5 +1,5 @@
 // The best run at each event, kept in the browser.
-import type { Store } from "./setups.ts";
+import type { Store } from "./saved-list.ts";
 
 const KEY = "outlap.best";
 

@@ -4,7 +4,7 @@
 // sort that out as they do for gamepads. So the player moves each control once
 // and the game remembers which one it was and how far it went.
 import type { Demand } from "./controls.ts";
-import type { Store } from "./setups.ts";
+import type { Store } from "./saved-list.ts";
 
 /** The part of the browser's `Gamepad` that is used here. */
 export interface Device {

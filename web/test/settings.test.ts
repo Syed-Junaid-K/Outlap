@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Draft } from "../src/draft.ts";
 import { FIELDS, readPath, withPath } from "../src/fields.ts";
-import { Setups, type Store } from "../src/setups.ts";
+import type { Store } from "../src/saved-list.ts";
+import { Setups } from "../src/setups.ts";
 import type { CarSpec, SpecError } from "../src/spec.ts";
 import { checkSpec, initSync } from "../src/wasm/outlap_wasm.js";
 
