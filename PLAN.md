@@ -77,7 +77,7 @@ Checked in December 2026 against the Formula Bharat 2027 rules V1.4 (25 November
 
 ### Phase 1: a box car that is good to drive (current)
 
-- [ ] Repo, workspace, linting, CI that runs the tests on every push
+- [x] Repo, workspace, linting, CI that runs the tests on every push
 - [x] `CarSpec` and `step()` agreed
 - [x] Tests for the targets above
 - [x] Physics: four wheels, load-sensitive tyres with combined slip, weight transfer, drag, downforce, rear-wheel drive
@@ -87,7 +87,7 @@ Checked in December 2026 against the Formula Bharat 2027 rules V1.4 (25 November
 
 Done when the tests pass, it holds 60 fps on a weak laptop, and the car is predictable: it slides when pushed too hard and the slide can be caught.
 
-Where it stands: the tests pass, and the car was driven by hand and judged good in December 2026. It runs at 144 fps on Intel UHD integrated graphics, but hasn't been tried on a weaker laptop. CI is written but has never run, because there is no GitHub repo yet.
+Where it stands: the tests pass, and the car was driven by hand and judged good in December 2026. It runs at 144 fps on Intel UHD integrated graphics, but hasn't been tried on a weaker laptop. CI passes on x86 and ARM, so native Rust and WASM give the same bits on both.
 
 ### Phase 2: a real car
 
