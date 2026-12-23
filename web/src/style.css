@@ -54,6 +54,11 @@ header p {
   color: var(--dust);
 }
 
+:focus-visible {
+  outline: 2px solid var(--marking);
+  outline-offset: 2px;
+}
+
 /* Everything that lies over the view, in one place. */
 #panel {
   position: fixed;
@@ -267,29 +272,33 @@ button:hover:enabled {
 }
 
 #tracks {
-  display: grid;
-  grid-template-columns: repeat(3, auto);
   min-width: 0;
   margin: 1rem 0 0;
   padding: 0;
   border: 0;
 }
 
-#tracks button {
+.events {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+}
+
+/* Buttons side by side that share their edges. */
+.joined > * {
   padding: 0.25rem;
   font-size: 0.875rem;
   border-radius: 0;
 }
 
-#tracks button + button {
+.joined > * + * {
   border-left: 0;
 }
 
-#tracks button:first-child {
+.joined > :first-child {
   border-radius: 3px 0 0 3px;
 }
 
-#tracks button:last-child {
+.joined > :last-child {
   border-radius: 0 3px 3px 0;
 }
 
@@ -297,6 +306,43 @@ button:hover:enabled {
   color: var(--tarmac);
   background: var(--chalk);
   border-color: var(--chalk);
+}
+
+.own {
+  max-height: 11rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.own > * {
+  display: grid;
+  grid-template-columns: 1fr 3.75rem;
+}
+
+.own > * + * {
+  margin-top: 0.25rem;
+}
+
+.own .name {
+  overflow: hidden;
+  padding-left: 0.625rem;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.choices {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.choices > * {
+  flex: 1;
+  padding: 0.25rem;
+  font-size: 0.875rem;
 }
 
 /* Stays in reach while the sheet scrolls. */
@@ -418,6 +464,208 @@ section {
   margin-top: 0.75rem;
 }
 
+#designer {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0 1.5rem 1.5rem;
+  color: inherit;
+  background: var(--tarmac);
+  border: 0;
+}
+
+#designer header {
+  grid-template-columns: 1fr auto;
+}
+
+.designer {
+  display: grid;
+  grid-template-columns: 1fr 18rem;
+  gap: 1.5rem;
+  margin-top: 1rem;
+}
+
+.designer svg {
+  width: 100%;
+  max-height: calc(100dvh - 7rem);
+  background: var(--field);
+  cursor: crosshair;
+  user-select: none;
+  touch-action: none;
+}
+
+.designer .grid {
+  fill: none;
+  stroke: var(--seam);
+  stroke-width: 0.15;
+}
+
+.designer .bold {
+  stroke-width: 0.4;
+}
+
+.designer .scale {
+  font-size: 3.5px;
+  fill: var(--dust);
+}
+
+.designer .invite {
+  font-size: 6px;
+  fill: var(--dust);
+  text-anchor: middle;
+}
+
+.lane {
+  fill: none;
+  stroke: #4a5058;
+}
+
+.cones {
+  stroke-width: 0.9;
+  stroke-linecap: round;
+}
+
+.cones.blue {
+  stroke: #5b93f0;
+}
+
+.cones.yellow {
+  stroke: var(--marking);
+}
+
+.cones.orange {
+  stroke: #ff8a4a;
+}
+
+.arrow {
+  fill: var(--chalk);
+}
+
+.leg .line {
+  stroke: var(--chalk);
+  stroke-width: 0.2;
+  stroke-dasharray: 1 1;
+  opacity: 0.6;
+}
+
+/* Wide enough to hit, and not seen. */
+.leg .catch {
+  stroke: transparent;
+  stroke-width: 5;
+  cursor: pointer;
+}
+
+.leg.chosen .line {
+  stroke-width: 0.8;
+  opacity: 1;
+}
+
+.corner {
+  cursor: grab;
+}
+
+.corner circle {
+  fill: var(--tarmac);
+  stroke: var(--chalk);
+  stroke-width: 0.4;
+}
+
+.corner text {
+  font-size: 2.8px;
+  fill: var(--chalk);
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+
+.corner.chosen circle {
+  fill: var(--chalk);
+}
+
+.corner.chosen text {
+  fill: var(--tarmac);
+}
+
+/* An outline here would be as thick as the track, because it is drawn in metres. */
+.leg:focus-visible,
+.corner:focus-visible {
+  outline: none;
+}
+
+.leg:focus-visible .line,
+.corner:focus-visible circle {
+  stroke: var(--marking);
+  stroke-width: 0.9;
+}
+
+.tools {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+}
+
+.tools .name-note {
+  font-size: 0.875rem;
+  color: var(--brake);
+}
+
+.tools .name-note:empty {
+  display: none;
+}
+
+.tools input[type="checkbox"] {
+  min-height: 0;
+  margin: 0 0.5rem 0 0;
+}
+
+/* Tall enough for the longest text, so the buttons below stay put. */
+.chosen {
+  min-height: 4.5rem;
+  color: var(--dust);
+}
+
+.tools .choices {
+  margin: 0;
+}
+
+.tools .choices > * {
+  flex: auto;
+}
+
+.main:enabled {
+  color: var(--tarmac);
+  background: var(--chalk);
+  border-color: var(--chalk);
+}
+
+.length {
+  min-height: 1.4em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tools ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tools li {
+  padding-left: 0.625rem;
+  margin-bottom: 0.5rem;
+  border-left: 3px solid var(--marking);
+}
+
+.tools .problem {
+  border-left-color: var(--brake);
+}
+
+@media (max-width: 48rem) {
+  .designer {
+    grid-template-columns: 1fr;
+  }
+}
+
 #wheel {
   box-sizing: border-box;
   width: min(34rem, 100% - 2rem);
@@ -463,11 +711,6 @@ section {
 
 .meters meter {
   width: 100%;
-}
-
-:focus-visible {
-  outline: 2px solid var(--marking);
-  outline-offset: 2px;
 }
 
 [hidden] {

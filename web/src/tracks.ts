@@ -1,6 +1,6 @@
 // The three events, laid out to the Formula Student rules.
 import { SKIDPAD } from "./skidpad.ts";
-import { layOut, type Track } from "./track.ts";
+import { AUTOCROSS_RULES, layOut, type Track } from "./track.ts";
 
 const STAGING = 0.3;
 
@@ -54,9 +54,7 @@ const AUTOCROSS: Track = {
   name: "Autocross",
   ...autocross,
   timed: [[0, autocross.gates.length - 1]],
-  maySkip: 3,
-  conePenalty: 2,
-  offCoursePenalty: 10,
+  ...AUTOCROSS_RULES,
   hints: ["One lap. Weave between the orange cones on the way.", ""],
 };
 

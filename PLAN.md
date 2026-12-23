@@ -2,7 +2,7 @@
 
 ## What makes it different
 
-Cone-racing games and Formula Student mods for existing simulators already exist. Outlap's difference is that you bring your own CAD model, set real specs, and send someone a link they can open and drive with no install. When choosing what to build, favour that and the quality of the physics.
+Cone-racing games and Formula Student mods for existing simulators already exist. Outlap's difference is that you bring your own CAD model and your own track, set real specs, and send someone a link they can open and drive with no install. When choosing what to build, favour that and the quality of the physics.
 
 ## Decisions
 
@@ -24,6 +24,9 @@ Cone-racing games and Formula Student mods for existing simulators already exist
 | A steering wheel gets no steering help | The driver's hands do that job. Every wheel numbers its controls differently, so the player moves each one once. There is no force feedback because browsers have no standard way to drive the motor. |
 | Cones and timing stay outside the physics | A cone is too light to slow the car. Runs are worked out from the car's path, so a server that re-runs the physics can re-time the lap too. |
 | Runs are timed by the nose, to a fraction of a step | That is what a light gate sees. Rounding to whole steps could be 4 ms out, and times are shown to 1 ms. |
+| Players bring their own tracks, drawn in the game or from a cone file | Drawing needs no other software. Driverless teams already have cone files. |
+| A drawn track is stored as its corners | They are rounded into straights and bends, so it is laid out, timed and checked like the built-in tracks. The list is short enough to fit in a share link later, with no server. |
+| Cone files are the CSV that FSDS and EUFS share | It is the closest thing to a standard. The file has no route in it, so the game follows the gaps between blue cones on the left and yellow on the right. |
 | No reverse gear, a reset key instead | The rules ban reversing, and a reset gets a spun car going faster. |
 
 ## The contract
@@ -100,6 +103,7 @@ Where it stands: the tests pass, and the car was driven by hand and judged good 
 - [ ] Load a real Formula Student car GLB in place of the box, with wheels that spin and steer
 - [x] Lap timer, cone hits and penalties, with the best run at each event kept in the browser
 - [x] Acceleration and autocross tracks. The autocross is our own 456 m layout
+- [x] Own tracks: draw one from corner to corner, or load a cone file. Kept in the browser. Tried on 24 real simulator maps: 21 can be driven, and the others are refused with a reason (a skidpad, a 20 m circle and one with 0.8 m lanes)
 - [x] Steering wheel and pedals: a setup screen learns each control, and the wheel sets the front wheels' angle directly. No force feedback. Only tried with a simulated wheel so far
 - [ ] Put it online
 
@@ -109,7 +113,7 @@ Done when five people have driven it and want another go.
 
 - [ ] Upload a GLB, fix its scale and direction, reduce its triangle count in the browser
 - [ ] Click the four wheel centres, fill in a short spec form with sensible defaults
-- [ ] Share link. Cars are unlisted by default and can be deleted
+- [ ] Share link, for cars and for tracks. Cars are unlisted by default and can be deleted
 - [ ] Limits on file size and triangle count, and checks on every uploaded file
 
 Done when a teammate gets their own car driving in under five minutes without help.

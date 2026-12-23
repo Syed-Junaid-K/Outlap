@@ -9,9 +9,9 @@
 
 Outlap is a browser racing game for Formula Student cars and go-karts. The aim is that you upload the 3D model of your own car, set its specs, and send someone a link so they can drive it. The specs change how the car handles.
 
-**What works today:** a plain box car on a Formula Student skidpad, driven with a keyboard, gamepad or steering wheel. A settings page lets you change every value in the car's spec and save your own setups in the browser.
+**What works today:** a plain box car on a timed skidpad, acceleration run and autocross, driven with a keyboard, gamepad or steering wheel. You can also draw your own track or load one from a cone file. A settings page lets you change every value in the car's spec and save your own setups in the browser.
 
-**What is only planned:** uploading your own model, share links, more tracks and a separate kart model. [PLAN.md](PLAN.md) has the roadmap and the reasons behind each decision.
+**What is only planned:** uploading your own model, share links and a separate kart model. [PLAN.md](PLAN.md) has the roadmap and the reasons behind each decision.
 
 ![The box car turning left on the skidpad between blue and yellow cones. A panel shows 36 km/h, 1.12 g of cornering, and the load and slip at each wheel, with the right-hand tyres carrying most of the load.](docs/driving.png)
 
@@ -48,6 +48,23 @@ The default car is electric and has one gear. Switch to combustion in the settin
 Holding a steering key turns the front wheels to the angle where they grip best. Letting go points them the way the car is moving, which helps to catch a slide. Sticks work the same way.
 
 For a steering wheel, press "Set up a steering wheel" and move each control once. A wheel gets no steering help and has no force feedback. So far this has only been tried with a simulated wheel, not a real one.
+
+## Bring your own track
+
+**Draw it.** Press "Draw a track" and click from corner to corner. The game rounds the corners, puts out the cones, and says what a real event wouldn't allow. Click the first corner again to make a loop, or click a straight to put a slalom on it.
+
+**Load a cone file.** Press "Load cone file" and choose a CSV from the FSDS or EUFS driverless simulators, or write one yourself. Positions are in metres:
+
+```text
+tag,x,y,direction
+car_start,0,0,0
+big_orange,6,2
+big_orange,6,-2
+blue,10,2
+yellow,10,-2
+```
+
+Blue cones go on the left, yellow on the right, and big orange ones at the start line. The file has no route in it, so the game follows the gaps between the blue and yellow cones. Tracks that cross themselves can't be loaded.
 
 ## How the physics works
 
@@ -92,7 +109,7 @@ The frame rate has been measured on one laptop with Intel UHD graphics: 144 fps 
 
 - `crates/physics`: the car, in plain Rust. Start with [car.rs](crates/physics/src/car.rs) and [tyre.rs](crates/physics/src/tyre.rs).
 - `crates/wasm`: a thin layer that lets the browser call the physics.
-- `web`: drawing, input and the settings page, in TypeScript and Three.js.
+- `web`: drawing, input, tracks, timing and the settings page, in TypeScript and Three.js.
 - `cars`: the specs of the two default cars, one electric and one combustion.
 
 To test the physics, from the top folder:

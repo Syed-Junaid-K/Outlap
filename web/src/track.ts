@@ -52,6 +52,13 @@ export interface Track {
   hints: string[];
 }
 
+/** D 10.1.7: what cones and leaving the track cost in autocross. */
+export const AUTOCROSS_RULES = {
+  maySkip: 3,
+  conePenalty: 2,
+  offCoursePenalty: 10,
+};
+
 /** One stretch of track. Turns are in degrees, positive to the left. */
 export type Piece = (
   | {
@@ -86,19 +93,23 @@ export function gateAt(at: Point, heading: number, halfWidth: number): Gate {
 const evenly = (count: number) =>
   Array.from({ length: count + 1 }, (_, i) => i / count);
 
+export type Layout = Pick<Track, "cones" | "markings" | "lanes" | "gates">;
+
 /**
- * Joins the pieces up from `begin`, heading along x. The first piece leads up
- * to the start line and the last one is for slowing down after the finish.
+ * Joins the pieces up from `begin`. The first piece leads up to the start line
+ * and the last one is for slowing down after the finish. A loop has neither: it
+ * starts and finishes at `begin`.
  */
 export function layOut(
   begin: Point,
   pieces: Piece[],
-): Pick<Track, "cones" | "markings" | "lanes" | "gates"> {
+  { isLoop = false, heading: facing = 0 } = {},
+): Layout {
   const cones: Cone[] = [];
   const markings: Point[][] = [];
   const lanes: Lane[] = [];
   const gates: Gate[] = [];
-  let [at, heading] = [begin, 0];
+  let [at, heading] = [begin, facing];
 
   pieces.forEach((piece, index) => {
     const [start, before] = [at, heading];
@@ -134,11 +145,11 @@ export function layOut(
       gates.push(slalom === undefined ? gate : { ...gate, slalom });
     };
     /** A line across the track with two orange cones at each end. */
-    const addTimingLine = () => {
-      markings.push([pointAt(1, halfWidth), pointAt(1, -halfWidth)]);
+    const addTimingLine = (share: number) => {
+      markings.push([pointAt(share, halfWidth), pointAt(share, -halfWidth)]);
       for (const past of [0.15, 0.45]) {
         for (const left of [halfWidth + past, -halfWidth - past]) {
-          cones.push({ ...pointAt(1, left), colour: "orange" });
+          cones.push({ ...pointAt(share, left), colour: "orange" });
         }
       }
     };
@@ -159,12 +170,17 @@ export function layOut(
     }
 
     const gap = "straight" in piece ? piece.slalom : undefined;
-    if (index === 0) {
+    if (isLoop && index === 0) {
+      addGate(0);
+      addTimingLine(0);
+    }
+    if (!isLoop && index === 0) {
       addGate(1);
-      addTimingLine();
-    } else if (index < pieces.length - 1) {
+      addTimingLine(1);
+    } else if (isLoop || index < pieces.length - 1) {
       if (gap) {
-        for (let along = gap; along < length; along += gap) {
+        // The last cone leaves room to straighten up before the bend.
+        for (let along = gap; along <= length - gap / 2; along += gap) {
           addGate(along / length, index);
           cones.push({ ...pointAt(along / length, 0), colour: "orange" });
         }
@@ -174,7 +190,7 @@ export function layOut(
           addGate(share);
         }
       }
-      if (index === pieces.length - 2) addTimingLine();
+      if (!isLoop && index === pieces.length - 2) addTimingLine(1);
     }
     at = pointAt(1, 0);
     heading = headingAt(1);
@@ -182,17 +198,48 @@ export function layOut(
   return { cones, markings, lanes, gates };
 }
 
+/** The same track with this place at 0, 0 and this heading along x. */
+export function moveTo(
+  start: Point & { heading: number },
+  track: Track,
+): Track {
+  const [sin, cos] = [Math.sin(start.heading), Math.cos(start.heading)];
+  const place = <T extends Point>(point: T): T => {
+    const [dx, dy] = [point.x - start.x, point.y - start.y];
+    return { ...point, x: dx * cos + dy * sin, y: dy * cos - dx * sin };
+  };
+  return {
+    ...track,
+    cones: track.cones.map(place),
+    markings: track.markings.map((line) => line.map(place)),
+    lanes: track.lanes.map((lane) => ({ ...lane, line: lane.line.map(place) })),
+    gates: track.gates.map((gate) => ({
+      ...gate,
+      left: place(gate.left),
+      right: place(gate.right),
+    })),
+  };
+}
+
+/** The place between two points that is closest to a third. */
+export function nearestOn(a: Point, b: Point, { x, y }: Point) {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const along = ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1);
+  const share = Math.min(Math.max(along, 0), 1);
+  return {
+    share,
+    distance: Math.hypot(a.x + share * dx - x, a.y + share * dy - y),
+  };
+}
+
 /** Distance from a point to the line through these points. */
-export function distanceTo(line: Point[], { x, y }: Point): number {
-  let nearest = Number.POSITIVE_INFINITY;
+export function distanceTo(line: Point[], point: Point): number {
+  let least = Number.POSITIVE_INFINITY;
   for (let i = 1; i < line.length; i++) {
     const [a, b] = [line[i - 1] as Point, line[i] as Point];
-    const [dx, dy] = [b.x - a.x, b.y - a.y];
-    const along = ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy);
-    const t = Math.min(Math.max(along, 0), 1);
-    nearest = Math.min(nearest, Math.hypot(a.x + t * dx - x, a.y + t * dy - y));
+    least = Math.min(least, nearestOn(a, b, point).distance);
   }
-  return nearest;
+  return least;
 }
 
 export const isOnTrack = (track: Track, point: Point): boolean =>

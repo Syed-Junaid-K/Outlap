@@ -2,7 +2,6 @@ import cv from "../../cars/reference-cv.json" with { type: "json" };
 import ev from "../../cars/reference-ev.json" with { type: "json" };
 import { BestTimes } from "./best-times.ts";
 import { Game } from "./game.ts";
-import { make } from "./make.ts";
 import { Panel } from "./panel.ts";
 import { RunPanel } from "./run-panel.ts";
 import type { Store } from "./saved-list.ts";
@@ -10,6 +9,7 @@ import { TrackScene } from "./scene.ts";
 import { mountSettings } from "./settings.ts";
 import { Setups } from "./setups.ts";
 import type { CarSpec, SpecError } from "./spec.ts";
+import { mountTracks } from "./track-picker.ts";
 import { TRACKS } from "./tracks.ts";
 import init, { checkSpec, peakSlip } from "./wasm/outlap_wasm.js";
 import { loadWheel, saveWheel } from "./wheel.ts";
@@ -47,6 +47,7 @@ try {
   const settings = mountSettings(dialog, { setups, defaults, check });
 
   const wheelDialog = find<HTMLDialogElement>("wheel");
+  const designer = find<HTMLDialogElement>("designer");
 
   let driven = setups.current;
   const game = new Game(
@@ -55,22 +56,16 @@ try {
     scene,
     new Panel(find("telemetry"), peakSlip()),
     new RunPanel(find("run"), new BestTimes(store)),
-    () => dialog.open || wheelDialog.open,
+    () => dialog.open || wheelDialog.open || designer.open,
   );
 
-  // Buttons rather than a menu, because a menu would take the arrow keys.
-  const trackButtons = TRACKS.map((track, index) => {
-    const button = make("button", { type: "button", textContent: track.name });
-    button.ariaPressed = String(index === 0);
-    button.addEventListener("click", () => {
-      for (const other of trackButtons) {
-        other.ariaPressed = String(other === button);
-      }
-      game.setTrack(track);
-    });
-    return button;
+  mountTracks(find("tracks"), {
+    store,
+    events: TRACKS,
+    dialog: designer,
+    onPick: (track) => game.setTrack(track),
+    onLeave: () => game.letGo(),
   });
-  find("tracks").append(...trackButtons);
 
   const wheel = loadWheel(store);
   game.setWheel(wheel);
