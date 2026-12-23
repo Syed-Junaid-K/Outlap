@@ -1,11 +1,15 @@
 import cv from "../../cars/reference-cv.json" with { type: "json" };
 import ev from "../../cars/reference-ev.json" with { type: "json" };
+import { BestTimes } from "./best-times.ts";
 import { Game } from "./game.ts";
+import { make } from "./make.ts";
 import { Panel } from "./panel.ts";
-import { SkidpadScene } from "./scene.ts";
+import { RunPanel } from "./run-panel.ts";
+import { TrackScene } from "./scene.ts";
 import { mountSettings } from "./settings.ts";
 import { Setups, type Store } from "./setups.ts";
 import type { CarSpec, SpecError } from "./spec.ts";
+import { TRACKS } from "./tracks.ts";
 import init, { checkSpec, peakSlip } from "./wasm/outlap_wasm.js";
 import { loadWheel, saveWheel } from "./wheel.ts";
 import { mountWheelSetup } from "./wheel-setup.ts";
@@ -19,7 +23,7 @@ function find<T extends HTMLElement>(id: string): T {
 const loading = find("loading");
 
 try {
-  const scene = new SkidpadScene(find<HTMLCanvasElement>("view"));
+  const scene = new TrackScene(find<HTMLCanvasElement>("view"));
   await init();
 
   const defaults = { ev: ev as CarSpec, cv: cv as CarSpec };
@@ -46,10 +50,26 @@ try {
   let driven = setups.current;
   const game = new Game(
     driven,
+    TRACKS[0],
     scene,
     new Panel(find("telemetry"), peakSlip()),
+    new RunPanel(find("run"), new BestTimes(store)),
     () => dialog.open || wheelDialog.open,
   );
+
+  // Buttons rather than a menu, because a menu would take the arrow keys.
+  const trackButtons = TRACKS.map((track, index) => {
+    const button = make("button", { type: "button", textContent: track.name });
+    button.ariaPressed = String(index === 0);
+    button.addEventListener("click", () => {
+      for (const other of trackButtons) {
+        other.ariaPressed = String(other === button);
+      }
+      game.setTrack(track);
+    });
+    return button;
+  });
+  find("tracks").append(...trackButtons);
 
   const wheel = loadWheel(store);
   game.setWheel(wheel);
@@ -86,6 +106,7 @@ try {
   }
   loading.remove();
   find("driving").hidden = false;
+  find("run").hidden = false;
 } catch (error) {
   loading.textContent =
     "Outlap could not start. It needs WebGL and WebAssembly, so try a newer browser, or turn on hardware acceleration in this one.";

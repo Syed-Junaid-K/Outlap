@@ -2,12 +2,14 @@
 // physics, so x is forward, y is left and z is up.
 import {
   BoxGeometry,
-  type BufferGeometry,
+  BufferGeometry,
   CanvasTexture,
   Color,
   ConeGeometry,
   CylinderGeometry,
   DirectionalLight,
+  Euler,
+  Float32BufferAttribute,
   Fog,
   Group,
   HemisphereLight,
@@ -20,13 +22,14 @@ import {
   PerspectiveCamera,
   PlaneGeometry,
   RepeatWrapping,
-  RingGeometry,
   Scene,
   SRGBColorSpace,
   WebGLRenderer,
 } from "three";
-import { CIRCLE_CENTRES, CONES, INNER_RADIUS, LANE_WIDTH } from "./skidpad.ts";
+import type { CarState } from "./car-state.ts";
+import { NOSE } from "./run.ts";
 import type { CarSpec } from "./spec.ts";
+import type { Cone, Track } from "./track.ts";
 
 const TARMAC = 0x5a5f66;
 const SKY = 0x9fb0bd;
@@ -36,6 +39,9 @@ const RUBBER = 0x17191c;
 
 /** Size of one repeat of the ground pattern, m. */
 const TILE = 10;
+const MARKING_WIDTH = 0.1;
+/** How quickly a cone sliding along the ground slows down, m/s^2. */
+const CONE_FRICTION = 7;
 
 /** Everything needed to draw one frame. Angles in rad, lengths in m. */
 export interface Pose {
@@ -51,7 +57,20 @@ export interface Pose {
   spin: number[];
 }
 
-export class SkidpadScene {
+/** A cone on its way across the ground. */
+interface Tumble {
+  x: number;
+  y: number;
+  speed: number;
+  /** Direction it is going, rad. */
+  course: number;
+  /** 0 upright, 1 on its side. */
+  fallen: number;
+  /** Which way it points, rad. */
+  heading: number;
+}
+
+export class TrackScene {
   readonly #renderer: WebGLRenderer;
   readonly #scene = new Scene();
   readonly #camera = new PerspectiveCamera(55, 1, 0.1, 400);
@@ -59,6 +78,11 @@ export class SkidpadScene {
   #car = new Object3D();
   #body = new Object3D();
   #wheels: { steer: Object3D; spin: Object3D }[] = [];
+  #track: Track | undefined;
+  #markings = new Object3D();
+  #cones: InstancedMesh[] = [];
+  /** Cones still moving, by their place in the track's list. */
+  readonly #tumbling = new Map<number, Tumble>();
   /** Direction the camera looks. It trails the car, which shows up slides. */
   #view = 0;
 
@@ -75,18 +99,81 @@ export class SkidpadScene {
     this.#scene.add(sun);
 
     this.#ground = makeGround();
-    this.#scene.add(this.#ground, makeMarkings(), makeCones());
+    this.#scene.add(this.#ground);
+  }
+
+  /** Puts out the cones and paints the lines. */
+  setTrack(track: Track) {
+    for (const old of [this.#markings, ...this.#cones]) {
+      this.#scene.remove(old);
+      dispose(old);
+    }
+    this.#track = track;
+    this.#markings = makeMarkings(track);
+    this.#cones = makeCones(track.cones);
+    this.#scene.add(this.#markings, ...this.#cones);
+    this.standCones();
+  }
+
+  /** Puts every cone back where it belongs. */
+  standCones() {
+    this.#tumbling.clear();
+    this.#track?.cones.forEach(({ x, y }, index) => {
+      this.#placeCone(index, new Matrix4().makeTranslation(x, y, 0));
+    });
+  }
+
+  /** Sends a cone flying from the car that hit it. */
+  knockCone(index: number, car: CarState) {
+    const cone = this.#track?.cones[index];
+    if (!cone) return;
+    const [sin, cos] = [Math.sin(car.heading), Math.cos(car.heading)];
+    const away = Math.atan2(cone.y - car.y, cone.x - car.x);
+    // Mostly carried along with the car, and partly thrown off to the side.
+    const x = car.forward * cos - car.left * sin;
+    const y = car.forward * sin + car.left * cos;
+    const vx = x + 0.4 * car.speed * Math.cos(away);
+    const vy = y + 0.4 * car.speed * Math.sin(away);
+    this.#tumbling.set(index, {
+      x: cone.x,
+      y: cone.y,
+      speed: Math.hypot(vx, vy),
+      course: Math.atan2(vy, vx),
+      fallen: 0,
+      heading: Math.atan2(vy, vx),
+    });
+  }
+
+  #placeCone(index: number, place: Matrix4) {
+    for (const mesh of this.#cones) {
+      mesh.setMatrixAt(index, place);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  #moveCones(seconds: number) {
+    for (const [index, cone] of this.#tumbling) {
+      cone.x += cone.speed * Math.cos(cone.course) * seconds;
+      cone.y += cone.speed * Math.sin(cone.course) * seconds;
+      cone.heading += cone.speed * 0.7 * seconds;
+      cone.fallen = Math.min(cone.fallen + 6 * seconds, 1);
+      cone.speed = Math.max(cone.speed - CONE_FRICTION * seconds, 0);
+      const lean = (cone.fallen * Math.PI) / 2;
+      this.#placeCone(
+        index,
+        new Matrix4()
+          .makeRotationFromEuler(new Euler(0, lean, cone.heading, "ZYX"))
+          // On its side it rests on the edge of its base.
+          .setPosition(cone.x, cone.y, 0.115 * cone.fallen),
+      );
+      if (cone.speed === 0 && cone.fallen === 1) this.#tumbling.delete(index);
+    }
   }
 
   /** Builds the box car to the measurements in the spec. */
   setCar(spec: CarSpec) {
     this.#scene.remove(this.#car);
-    this.#car.traverse((part) => {
-      if (!(part instanceof Mesh)) return;
-      part.geometry.dispose();
-      part.material.map?.dispose();
-      part.material.dispose();
-    });
+    dispose(this.#car);
     ({
       car: this.#car,
       body: this.#body,
@@ -101,6 +188,7 @@ export class SkidpadScene {
   }
 
   draw(pose: Pose, seconds: number) {
+    this.#moveCones(Math.min(seconds, 0.1));
     this.#car.position.set(pose.x, pose.y, 0);
     this.#car.rotation.z = pose.heading;
     this.#body.rotation.set(pose.roll, -pose.pitch, 0);
@@ -195,56 +283,73 @@ function makeGround(): Mesh {
   );
 }
 
-/** A chalk line round each inner circle, and the start and finish line. */
-function makeMarkings(): Group {
-  const chalk = new MeshBasicMaterial({ color: CHALK });
-  const markings = new Group();
-  for (const { x, y } of CIRCLE_CENTRES) {
-    const inner = new Mesh(
-      new RingGeometry(INNER_RADIUS - 0.08, INNER_RADIUS, 96),
-      chalk,
-    );
-    inner.position.set(x, y, 0.01);
-    markings.add(inner);
+/** A flat strip along each line painted on the track. */
+function makeMarkings(track: Track): Mesh {
+  const corners: number[] = [];
+  const triangles: number[] = [];
+  for (const line of track.markings) {
+    line.forEach(({ x, y }, index) => {
+      const from = line[index - 1] ?? { x, y };
+      const to = line[index + 1] ?? { x, y };
+      const [dx, dy] = [to.x - from.x, to.y - from.y];
+      const half = MARKING_WIDTH / 2 / Math.hypot(dx, dy);
+      const first = corners.length / 3;
+      corners.push(x - dy * half, y + dx * half, 0.01);
+      corners.push(x + dy * half, y - dx * half, 0.01);
+      if (index === 0) return;
+      const [a, b, c, d] = [first - 2, first - 1, first, first + 1];
+      triangles.push(a, b, c, c, b, d);
+    });
   }
-  const line = new Mesh(new PlaneGeometry(0.15, LANE_WIDTH), chalk);
-  line.position.set(CIRCLE_CENTRES[0].x, 0, 0.01);
-  markings.add(line);
-  return markings;
+  const shape = new BufferGeometry();
+  shape.setAttribute("position", new Float32BufferAttribute(corners, 3));
+  shape.setIndex(triangles);
+  return new Mesh(shape, new MeshBasicMaterial({ color: CHALK }));
 }
 
 /** One draw call for each part, however many cones there are. */
-function makeCones(): Group {
-  const cones = new Group();
-  const parts: [BufferGeometry, (colour: string) => number][] = [
+function makeCones(cones: Cone[]): InstancedMesh[] {
+  const body = { blue: 0x1f5fd0, yellow: MARKING, orange: 0xf0641e };
+  const stripe = { blue: CHALK, yellow: RUBBER, orange: CHALK };
+  const parts: [BufferGeometry, (cone: Cone) => number][] = [
     [
       new ConeGeometry(0.1, 0.32, 12)
         .rotateX(Math.PI / 2)
         .translate(0, 0, 0.17),
-      (colour) => (colour === "blue" ? 0x1f5fd0 : MARKING),
+      ({ colour }) => body[colour],
     ],
     [
-      // The stripe: white on blue cones, black on yellow ones.
       new CylinderGeometry(0.048, 0.07, 0.07, 12)
         .rotateX(Math.PI / 2)
         .translate(0, 0, 0.17),
-      (colour) => (colour === "blue" ? CHALK : RUBBER),
+      ({ colour }) => stripe[colour],
     ],
     [new BoxGeometry(0.23, 0.23, 0.02).translate(0, 0, 0.01), () => 0x2a2d31],
   ];
-  for (const [shape, colourOf] of parts) {
+  return parts.map(([shape, colourOf]) => {
     const mesh = new InstancedMesh(
       shape,
       new MeshLambertMaterial(),
-      CONES.length,
+      cones.length,
     );
-    CONES.forEach(({ x, y, colour }, index) => {
-      mesh.setMatrixAt(index, new Matrix4().makeTranslation(x, y, 0));
-      mesh.setColorAt(index, new Color(colourOf(colour)));
+    // Its size is only measured once, and cones can be knocked out of it.
+    mesh.frustumCulled = false;
+    cones.forEach((cone, index) => {
+      mesh.setColorAt(index, new Color(colourOf(cone)));
     });
-    cones.add(mesh);
-  }
-  return cones;
+    return mesh;
+  });
+}
+
+/** Frees the graphics memory of something that has left the scene. */
+function dispose(root: Object3D) {
+  root.traverse((part) => {
+    if (!(part instanceof Mesh)) return;
+    part.geometry.dispose();
+    part.material.map?.dispose();
+    part.material.dispose();
+    if (part instanceof InstancedMesh) part.dispose();
+  });
 }
 
 function makeCar(spec: CarSpec) {
@@ -274,8 +379,8 @@ function makeCar(spec: CarSpec) {
     // Main box, from just behind the front wheels to the rear axle.
     box(paint, [wheelbase, tub, 0.36], [(front + rear) / 2 - 0.1, 0, 0.32]),
     // A narrower nose, so it is clear which way the car points.
-    box(paint, [0.95, tub * 0.55, 0.24], [front + 0.25, 0, 0.26]),
-    box(accent, [0.96, tub * 0.16, 0.245], [front + 0.25, 0, 0.262]),
+    box(paint, [0.95, tub * 0.55, 0.24], [front + NOSE - 0.475, 0, 0.26]),
+    box(accent, [0.96, tub * 0.16, 0.245], [front + NOSE - 0.475, 0, 0.262]),
     // Cockpit and headrest.
     box(dark, [0.6, tub * 0.6, 0.02], [0.05, 0, 0.505]),
     box(accent, [0.16, tub * 0.45, 0.28], [-0.33, 0, 0.62]),

@@ -1,30 +1,21 @@
-// The skidpad from the Formula Student rules, D 4.1. The car starts at x = 0,
-// y = 0 pointing along x, and drives in between the two circles.
+// The skidpad from the Formula Student rules, D 4. The car drives in between the
+// two circles, goes twice round the right one, then twice round the left.
+import { type Cone, gateAt, type Point, type Track } from "./track.ts";
 
 export const LANE_WIDTH = 3;
-export const INNER_RADIUS = 15.25 / 2;
+const INNER_RADIUS = 15.25 / 2;
 const OUTER_RADIUS = 21.25 / 2;
 /** Middle of the lane. */
 export const LINE_RADIUS = (INNER_RADIUS + OUTER_RADIUS) / 2;
 
 /** Room to get up to speed before the circles, m. */
-const RUN_UP = 20;
-
-export interface Point {
-  x: number;
-  y: number;
-}
+const RUN_UP = 15;
 
 /** Left circle, then right. The start and finish line joins them. */
 export const CIRCLE_CENTRES: [Point, Point] = [
   { x: RUN_UP, y: 18.25 / 2 },
   { x: RUN_UP, y: -18.25 / 2 },
 ];
-
-export interface Cone extends Point {
-  /** Blue on the driver's left and yellow on the right, as at events. */
-  colour: "blue" | "yellow";
-}
 
 /**
  * The rules give the number of cones on each circle but not where each one
@@ -49,3 +40,60 @@ export const CONES: Cone[] = CIRCLE_CENTRES.flatMap((centre, index) => {
   );
   return [...inner, ...outer];
 });
+
+function circle(centre: Point, radius: number): Point[] {
+  return Array.from({ length: 97 }, (_, i) => ({
+    x: centre.x + radius * Math.cos((i / 96) * 2 * Math.PI),
+    y: centre.y + radius * Math.sin((i / 96) * 2 * Math.PI),
+  }));
+}
+
+const halfWidth = LANE_WIDTH / 2;
+const line = gateAt({ x: RUN_UP, y: 0 }, 0, halfWidth);
+// Halfway round each circle, where the car is heading back the way it came.
+// Without these, crossing the line on the spot would count as a lap.
+const [left, right] = CIRCLE_CENTRES.map(({ x, y }) =>
+  gateAt({ x, y: 2 * y }, Math.PI, halfWidth),
+) as [typeof line, typeof line];
+
+export const SKIDPAD: Track = {
+  id: "skidpad",
+  name: "Skidpad",
+  cones: CONES,
+  markings: [
+    ...CIRCLE_CENTRES.map((centre) => circle(centre, INNER_RADIUS)),
+    [
+      { x: RUN_UP, y: halfWidth },
+      { x: RUN_UP, y: -halfWidth },
+    ],
+  ],
+  lanes: [
+    {
+      line: [
+        { x: -5, y: 0 },
+        { x: RUN_UP + 40, y: 0 },
+      ],
+      halfWidth,
+    },
+    ...CIRCLE_CENTRES.map((centre) => ({
+      line: circle(centre, LINE_RADIUS),
+      halfWidth,
+    })),
+  ],
+  gates: [line, right, line, right, line, left, line, left, line],
+  // The second lap of each circle.
+  timed: [
+    [2, 4],
+    [6, 8],
+  ],
+  maySkip: 0,
+  conePenalty: 0.2,
+  offCoursePenalty: null,
+  hints: [
+    "Drive in between the circles, then go right.",
+    ...Array(2).fill("Right circle, first lap. This one isn't timed."),
+    ...Array(2).fill("Right circle, second lap. On the clock."),
+    ...Array(2).fill("Now the left circle. This lap isn't timed."),
+    ...Array(2).fill("Left circle, second lap. On the clock."),
+  ],
+};

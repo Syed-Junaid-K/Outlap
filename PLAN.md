@@ -22,6 +22,8 @@ Cone-racing games and Formula Student mods for existing simulators already exist
 | `gear` is the gear wanted, not "up" or "down" | Input is read less often than the physics steps, so a repeated "up" could shift twice. |
 | Steering keys and sticks ask for a slip angle, not a wheel angle | Full lock on a key press just ploughs on. A held key or a full stick turns the front wheels to where they grip best, and at rest they follow the way the car is moving, which catches slides. Keys also ease off the pedals when a tyre slides, but gamepad triggers don't. All of this happens before `step()`, so a replay only needs the controls. |
 | A steering wheel gets no steering help | The driver's hands do that job. Every wheel numbers its controls differently, so the player moves each one once. There is no force feedback because browsers have no standard way to drive the motor. |
+| Cones and timing stay outside the physics | A cone is too light to slow the car. Runs are worked out from the car's path, so a server that re-runs the physics can re-time the lap too. |
+| Runs are timed by the nose, to a fraction of a step | That is what a light gate sees. Rounding to whole steps could be 4 ms out, and times are shown to 1 ms. |
 | No reverse gear, a reset key instead | The rules ban reversing, and a reset gets a spun car going faster. |
 
 ## The contract
@@ -72,10 +74,14 @@ Checked in December 2026 against the Formula Bharat 2027 rules V1.4 (25 November
 - Skidpad: inner circles 15.25 m across, outer circles 21.25 m, centres 18.25 m apart
 - Autocross: under 1.5 km, at least 3 m wide, straights up to 80 m, slalom cones 7.5 to 12 m apart
 - Turning circle: the car must be able to turn round inside 9 m, which sets the least steering lock
+- Skidpad run: two laps of the right circle, then two of the left. The second lap of each is timed, and the run is their average
+- Penalties: a cone knocked over or moved costs 0.2 s on the skidpad and 2 s elsewhere. All four wheels off the track costs 10 s in autocross and ends the run in the other two. So does missing a slalom gate, once for each slalom
+
+The run order and penalties come from the Formula Student 2027 rules v1.0, chapters D 4 to D 6 and D 10. They haven't been compared with Formula Bharat's.
 
 ## Phases
 
-### Phase 1: a box car that is good to drive (current)
+### Phase 1: a box car that is good to drive
 
 - [x] Repo, workspace, linting, CI that runs the tests on every push
 - [x] `CarSpec` and `step()` agreed
@@ -89,11 +95,11 @@ Done when the tests pass, it holds 60 fps on a weak laptop, and the car is predi
 
 Where it stands: the tests pass, and the car was driven by hand and judged good in December 2026. It runs at 144 fps on Intel UHD integrated graphics, but hasn't been tried on a weaker laptop. CI passes on x86 and ARM, so native Rust and WASM give the same bits on both.
 
-### Phase 2: a real car
+### Phase 2: a real car (current)
 
 - [ ] Load a real Formula Student car GLB in place of the box, with wheels that spin and steer
-- [ ] Lap timer, cone hits and penalties
-- [ ] Acceleration and autocross tracks
+- [x] Lap timer, cone hits and penalties, with the best run at each event kept in the browser
+- [x] Acceleration and autocross tracks. The autocross is our own 456 m layout
 - [x] Steering wheel and pedals: a setup screen learns each control, and the wheel sets the front wheels' angle directly. No force feedback. Only tried with a simulated wheel so far
 - [ ] Put it online
 

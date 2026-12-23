@@ -4,8 +4,11 @@ import { Hands } from "./controls.ts";
 import { FixedSteps, STEPS_PER_SECOND } from "./fixed-steps.ts";
 import { Input } from "./input.ts";
 import type { Panel } from "./panel.ts";
-import type { Pose, SkidpadScene } from "./scene.ts";
+import { boxOf, Run } from "./run.ts";
+import type { RunPanel } from "./run-panel.ts";
+import type { Pose, TrackScene } from "./scene.ts";
 import type { CarSpec } from "./spec.ts";
+import type { Track } from "./track.ts";
 import { peakSlip, Sim } from "./wasm/outlap_wasm.js";
 import type { WheelSetup } from "./wheel.ts";
 
@@ -24,14 +27,16 @@ interface Moment {
 }
 
 export class Game {
-  readonly #scene: SkidpadScene;
+  readonly #scene: TrackScene;
   readonly #panel: Panel;
+  readonly #runPanel: RunPanel;
   readonly #input: Input;
   readonly #isPaused: () => boolean;
   readonly #steps = new FixedSteps();
   #spec: CarSpec;
   #sim: Sim;
   #hands: Hands;
+  #run: Run;
   #gear = 1;
   #before: Moment;
   #now: Moment;
@@ -39,12 +44,15 @@ export class Game {
 
   constructor(
     spec: CarSpec,
-    scene: SkidpadScene,
+    track: Track,
+    scene: TrackScene,
     panel: Panel,
+    runPanel: RunPanel,
     isPaused: () => boolean,
   ) {
     this.#scene = scene;
     this.#panel = panel;
+    this.#runPanel = runPanel;
     this.#isPaused = isPaused;
     this.#input = new Input(
       {
@@ -60,6 +68,9 @@ export class Game {
     this.#sim = new Sim(JSON.stringify(spec));
     this.#hands = new Hands(spec, peakSlip());
     this.#now = this.#before = this.#standing();
+    this.#run = new Run(track, boxOf(spec));
+    runPanel.start(this.#run, spec.name);
+    scene.setTrack(track);
     scene.setCar(spec);
     requestAnimationFrame((time) => {
       this.#lastFrame = time;
@@ -74,13 +85,22 @@ export class Game {
     this.reset();
   }
 
-  /** Puts the car back on the start, standing still. */
-  reset() {
+  /** Goes to another track. */
+  setTrack(track: Track) {
+    this.#scene.setTrack(track);
+    this.reset(track);
+  }
+
+  /** Puts the car back on the start, standing still, with every cone upright. */
+  reset(track = this.#run.track) {
     this.#sim.free();
     this.#sim = new Sim(JSON.stringify(this.#spec));
     this.#hands = new Hands(this.#spec, peakSlip());
     this.#gear = 1;
     this.#now = this.#before = this.#standing();
+    this.#run = new Run(track, boxOf(this.#spec));
+    this.#runPanel.start(this.#run, this.#spec.name);
+    this.#scene.standCones();
     this.#scene.snapCamera(0);
   }
 
@@ -94,9 +114,14 @@ export class Game {
     this.#input.letGo();
   }
 
+  /** Where the car is now, measured from where its nose starts. */
+  #readState(): CarState {
+    return readState(this.#sim.state(), boxOf(this.#spec).front);
+  }
+
   #standing(): Moment {
     return {
-      state: readState(this.#sim.state()),
+      state: this.#readState(),
       steer: 0,
       spin: [0, 0, 0, 0],
     };
@@ -112,7 +137,10 @@ export class Game {
         const { state, spin } = this.#now;
         const { throttle, brake, steer } = this.#hands.move(demand, state);
         this.#sim.step(throttle, brake, steer, this.#gear);
-        const next = readState(this.#sim.state());
+        const next = this.#readState();
+        for (const cone of this.#run.step(state, next)) {
+          this.#scene.knockCone(cone, next);
+        }
         this.#before = this.#now;
         this.#now = {
           state: next,
@@ -125,6 +153,7 @@ export class Game {
       }
       this.#scene.draw(this.#pose(), seconds);
       this.#panel.show(this.#now.state, seconds);
+      this.#runPanel.show();
     }
     requestAnimationFrame((time) => this.#frame(time));
   }

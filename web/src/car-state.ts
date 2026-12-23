@@ -10,7 +10,10 @@ export interface WheelState {
   slipAngle: number;
 }
 
-/** The state of the car in SI units: x forward from the start, y left. */
+/**
+ * The state of the car in SI units. x and y are the centre of gravity, measured
+ * from where the nose of the car starts: x forward, y left.
+ */
 export interface CarState {
   x: number;
   y: number;
@@ -28,13 +31,17 @@ export interface CarState {
   wheels: WheelState[];
 }
 
-/** Names the numbers from `Sim.state()`, in the order of `State::to_numbers`. */
-export function readState(numbers: Float64Array): CarState {
+/**
+ * Names the numbers from `Sim.state()`, in the order of `State::to_numbers`.
+ * The physics starts with the centre of gravity at 0, and `front` is how far
+ * the nose is ahead of it. Cars are lined up and timed by the nose.
+ */
+export function readState(numbers: Float64Array, front: number): CarState {
   const at = (index: number) => numbers[index] ?? Number.NaN;
   const [heading, vx, vy] = [at(2), at(3), at(4)];
   const [sin, cos] = [Math.sin(heading), Math.cos(heading)];
   return {
-    x: at(0),
+    x: at(0) - front,
     y: at(1),
     heading,
     yawRate: at(5),

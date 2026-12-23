@@ -12,13 +12,14 @@
     <canvas
       id="view"
       role="img"
-      aria-label="Your car on a skidpad marked out with cones, seen from behind"
+      aria-label="Your car on a track marked out with cones, seen from behind"
     ></canvas>
 
     <main id="panel">
       <h1><img src="/brand/outlap-road-dark.svg" alt="Outlap" height="44" /></h1>
       <p id="loading">Loading the physics…</p>
       <div id="driving" hidden>
+        <fieldset id="tracks" aria-label="Track"></fieldset>
         <div class="buttons">
           <button id="open-settings" type="button">Car settings</button>
           <button id="reset-car" type="button">Reset car</button>
@@ -43,6 +44,8 @@
         </details>
       </div>
     </main>
+
+    <section id="run" aria-label="Your run" hidden></section>
 
     <dialog id="settings" aria-labelledby="settings-title">
       <header>
